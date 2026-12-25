@@ -1,0 +1,9 @@
+# 只跟踪公开文件。个人排期、下载副本和本地资料默认留在本机。
+/*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/index.html
+!/docs/
+/docs/*
+!/docs/preview.png
