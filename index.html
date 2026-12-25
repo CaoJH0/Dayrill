@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light">
-<title>纵向甘特图</title>
+<meta name="description" content="Dayrill 日溪，单文件离线纵向甘特图。并排查看多个项目，拖动任务调整日期，把排期保存在本地。">
+<title>Dayrill · 日溪 | 纵向甘特图</title>
 <style>
 :root{--ink:#171c1b;--muted:#626e70;--low:#74817d;--accent:#195c4f;--bar:#347566;--soft:#93a8a1;--orange:#c85124;--edge:#e1e7e4;--light:#f2f6f4;--gutter:104px;--space:clamp(18px,2.4vw,42px);--axis:62px;--mono:Consolas,"SFMono-Regular",monospace}
 *{box-sizing:border-box}
@@ -361,7 +362,7 @@ function fileStore(report, notice) {
       }
       const reuse=mode!=='pick'&&(target||remembered);
       const h=reuse||(await showOpenFilePicker({
-        multiple:false,types:[{description:'纵向甘特图',accept:{'text/html':['.html','.htm']}}]
+        multiple:false,types:[{description:'Dayrill · 日溪 纵向甘特图',accept:{'text/html':['.html','.htm']}}]
       }))[0];
       if(!h){throw new DOMException('取消','AbortError')}
       if(name&&h.name!==name)throw Error('选错了文件。请选择当前打开的 '+name+'。');
@@ -413,7 +414,7 @@ function fileStore(report, notice) {
     const data=part(shell).replace(raw);
     const u=URL.createObjectURL(new Blob([data],{type:'text/html;charset=utf-8'}));
     const a=document.createElement('a');a.href=u;
-    a.download=(name.replace(/\.html?$/i,'')||'gantt')+'-副本.html';
+    a.download=(name.replace(/\.html?$/i,'')||'Dayrill')+'-副本.html';
     document.body.append(a);a.click();a.remove();
     setTimeout(()=>URL.revokeObjectURL(u),30000);
     notice('已请求下载可编辑副本。原文件的保存状态不变。');

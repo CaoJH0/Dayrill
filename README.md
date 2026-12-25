@@ -1,8 +1,12 @@
-# 纵向甘特图 · Vertical Gantt
+# Dayrill · 日溪
+
+一份可以离线编辑的纵向甘特图。程序和排期都保存在同一个 HTML 文件里。
+
+*A minimalist, offline-first vertical Gantt chart in a single HTML file.*
 
 每个项目占一列，日期从上往下排。同一天的任务和节点横向对齐，方便查看多个项目的进度和时间冲突。
 
-只需一个 [`index.html`](./index.html) 文件。用桌面版 Chrome 或 Edge 打开即可离线编辑，无需安装、注册或启动服务器。
+用桌面版 Chrome 或 Edge 打开 [`index.html`](./index.html) 即可使用，无需安装、注册或启动服务器。
 
 ![虚构的周末市集排期，展示场地筹备、视觉设计、摊位招募、现场活动和宣传推广五个项目](./docs/preview.png)
 
@@ -11,8 +15,8 @@
 ## 开始使用
 
 1. 打开仓库中的 [`index.html`](./index.html)，点击 **Download raw file** 下载。也可以下载整个仓库，解压后把 `index.html` 复制到自己的文档目录。
-2. 把下载或复制的文件改名为 `gantt.html`，用 Chrome 或 Edge 打开。双击项目名改名，在项目列的空白处上下拖动，创建第一项任务。
-3. 点击右上角的**关联原文件**，选中刚打开的 `gantt.html` 并允许写入。确认显示**已保存**后再关闭页面。
+2. 给这份文件取个名字，例如 `Dayrill.html`，用 Chrome 或 Edge 打开。双击项目名改名，在项目列的空白处上下拖动，创建第一项任务。
+3. 点击右上角的**关联原文件**，选中刚打开的那份 HTML 并允许写入。确认显示**已保存**后再关闭页面。
 
 **文件里包含完整排期和备注。** 请用自己的副本记录安排，保留仓库里的 `index.html` 作为空白模板。分享 HTML 或提交到公开仓库前，请核对其中的数据。
 
