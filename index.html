@@ -278,7 +278,8 @@ function fileStore(report, notice) {
   };
   const json=(obj)=>JSON.stringify(obj).replace(/[&<>\u2028\u2029]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
   const dirty=()=>latest!==saved;
-  const supported=typeof window.showOpenFilePicker==='function'&&self.isSecureContext;
+  // 在线体验没有本地原文件，下载副本后再开启自动保存。
+  const supported=location.protocol==='file:'&&typeof window.showOpenFilePicker==='function'&&self.isSecureContext;
   let remembered=null;
   const status=()=>({dirty:dirty(),writing:running,linking,linked:!!target,remembered:!!remembered,supported,name,stamp,message,conflict});
   const emit=()=>report(status());
@@ -1032,7 +1033,9 @@ function help(){
     '<p><b>调整日期</b>　拖动任务名或粗线平移，拖动线的两端改变工期。拖动圆点改期。只有整体平移会带动跟随节点。未完成的持续任务从到期次日开始显示逾期天数。</p>'+
     '<p><b>项目</b>　鼠标悬停在标题或列内即可聚焦，移出项目区恢复总览。左右拖动项目名排序，按 Esc 取消。也可选中标题后按 Alt + ← / → 调整顺序。双击名称或点铅笔改名，通过“⋯”管理项目。</p>'+
     '<p><b>浏览</b>　滚轮浏览日期，按住 Ctrl 滚轮缩放。单击左上角日期跳转。</p>'+
-    '<p class="divide"><b>保存</b>　首次点击“关联原文件”，选中当前 HTML 并允许写入。下次用同一浏览器打开原文件时会尝试自动关联。若显示“恢复自动保存”，点击并允许写入，有“每次访问都允许”选项时可选它。看到“已保存”后再关闭，未授权时请另存副本。</p></div>',hook($('help')));
+    '<p class="divide"><b>保存</b>　'+(files.status().supported?
+      '首次点击“关联原文件”，选中当前 HTML 并允许写入。下次用同一浏览器打开原文件时会尝试自动关联。若显示“恢复自动保存”，点击并允许写入，有“每次访问都允许”选项时可选它。看到“已保存”后再关闭，未授权时请另存副本。':
+      '修改只保留在当前页面。刷新或关闭前请点击“另存副本”，下载带排期的 HTML 文件。用桌面版 Chrome 或 Edge 打开副本后，可以关联该文件并开启自动保存。')+'</p></div>',hook($('help')));
 }
 function jump(){
   showCard(head('跳转到日期')+'<form id="jumpForm" novalidate>'+field('日期',dateInput('target',inView(today)?today:Math.floor(start)))+formFoot(false,'前往')+'</form>',hook($('range')));
