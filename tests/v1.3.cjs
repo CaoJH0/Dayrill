@@ -1,0 +1,189 @@
+// node tests/v1.3.cjs [chrome|msedge]。离线浏览器，测试排期仅存在于内存或临时下载目录。
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const {chromium} = require('playwright');
+const html = fs.readFileSync(require.resolve('../index.html'),'utf8');
+const record = s => s.match(/<script id="plan-data" type="application\/json">(.*?)<\/script>/)[1];
+const raw = record(html);
+const start = Date.UTC(2027,4,1)/86400000;
+const task = {id:'main',p:'p1',title:'舞台搭建',status:'进行中',a:start+2,b:start+4,note:''};
+const node = {id:'n',p:'p1',title:'试灯',status:'未开始',a:start+3,parent:'main',follow:true,note:''};
+const fixed = {...node,id:'fixed',title:'场地交接',a:start+1,follow:false,critical:true};
+const other = {...task,id:'other',p:'p4',title:'展板印刷'};
+const items = [task,node,fixed,other];
+const settle = page => page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+
+async function test(channel) {
+  const browser = await chromium.launch({channel,headless:true});
+  try {
+    const p = await browser.newPage({offline:true,viewport:{width:1280,height:810}});
+    p.setDefaultTimeout(7500);
+    const errors = [];
+    p.on('pageerror',e=>errors.push(e.message));
+    const url = 'https://dayrill.test/';
+    let source;
+    await p.route(url,r=>r.fulfill({contentType:'text/html;charset=utf-8',body:source}));
+    async function load(values=items) {
+      const data = JSON.parse(raw);
+      data.plan.items = values;
+      data.plan.view = {start,span:7,months:0};
+      source = html.replace(raw,()=>JSON.stringify(data));
+      await p.goto(url);
+      await settle(p);
+    }
+    async function download() {
+      const [file] = await Promise.all([p.waitForEvent('download'),p.click('#download')]);
+      const plan = JSON.parse(record(fs.readFileSync(await file.path(),'utf8'))).plan;
+      await file.delete();
+      return plan;
+    }
+    const act = k => p.click('[data-act="'+k+'"]:visible');
+    const row = id => p.locator('.projectRow[data-p="'+id+'"]');
+    const config = id => p.click('.colhead[data-p="'+id+'"] .config');
+    const press = key => p.keyboard.press(key);
+    const range = () => p.getAttribute('#range','title');
+    const fit = async () => {await p.click('#span');await act('fit');await settle(p)};
+    async function columns(order) {
+      const read = sel => p.locator(sel).evaluateAll(els=>els.map(el=>{
+        const {x,width} = el.getBoundingClientRect();
+        return {id:el.dataset.p,x,width};
+      }));
+      const heads = await read('.colhead');
+      assert.deepEqual(heads,await read('.lane'));
+      assert.deepEqual(heads.map(h=>h.id),[...order].map(n=>'p'+n));
+    }
+    async function clean() {
+      assert.equal(await p.isDisabled('#undo'),true);
+      assert.doesNotMatch(await p.innerText('#storage'),/未保存/);
+    }
+
+    await load();
+    await p.click('#projectView');
+    await row('p2').locator('input').uncheck();
+    await row('p3').locator('.fold-toggle').click();
+    await act('done');
+    await columns('1345');
+    assert.ok((await p.locator('.lane.folded').boundingBox()).width<60);
+    await p.click('.lane.folded .expand-project');
+    assert.equal(await p.isVisible('#pop'),false);
+    assert.equal(await p.locator('.folded').count(),0);
+    await config('p3');await act('fold');
+    await clean();
+    await p.locator('[data-p="p4"] .name').dragTo(p.locator('[data-p="p1"] .name'));
+    await columns('4135');
+    await p.click('#restoreProjects');
+    await columns('42135');
+    await press('Control+z');await columns('12345');
+    await config('p2');await act('hide');
+    await p.locator('[data-p="p3"] .name').press('Alt+ArrowLeft');
+    await columns('3145');
+    await p.click('#restoreProjects');await columns('32145');
+    await press('Control+z');
+    await config('p1');await act('solo');await columns('1');
+    assert.equal(await p.isDisabled('#redo'),false);
+    assert.deepEqual((await download()).items,items);
+    await p.setViewportSize({width:320,height:720});
+    await p.click('#projectView');
+    await row('p4').locator('input').check();
+    await act('done');
+    await columns('14');
+    assert.equal(await p.locator('#scroller').evaluate(el=>el.scrollWidth-el.clientWidth),0);
+    await p.click('#projectView');await row('p4').locator('.fold-toggle').click();await act('done');
+    await press('Control+k');await p.fill('#searchInput','展板印刷');await press('Enter');await settle(p);
+    assert.equal(await p.getAttribute('.tag.located','data-key'),'other');
+    await p.click('#projectView');await row('p1').locator('.solo').click();await act('done');
+    await config('p1');await act('delete');await act('confirm');
+    await columns('2345');
+    await press('Control+z');await columns('12345');
+    await p.click('#projectView');
+    for(const id of ['p1','p2','p3','p4'])await row(id).locator('.fold-toggle').click();
+    assert.ok(await row('p5').locator('input').isDisabled());
+    await row('p5').locator('.solo').click();await act('done');
+    await columns('5');
+    await p.click('#restoreProjects');
+    await p.click('#project');await p.fill('#projectTitle','备用项目');await press('Enter');
+    await press('Control+z');
+    await p.mouse.move(2,2);
+    await p.locator('.name').nth(1).focus();
+    await press('Control+Shift+z');
+    assert.equal(await p.locator('.name').last().innerText(),'备用项目');
+
+    // 先隐藏再筛选，验证全排期视图涵盖全部列和工期外的固定节点。
+    await p.setViewportSize({width:1280,height:810});
+    const far = {...fixed,a:start+45};
+    await load([task,node,far,other]);
+    await config('p4');await act('solo');
+    await p.click('#filter');await act('critical');
+    await fit();await columns('12345');
+    assert.equal(await p.isVisible('#clearFilter'),false);
+    assert.equal(await p.isVisible('#segments'),false);
+    assert.equal(await p.isVisible('.point[data-key="fixed"]'),true);
+    assert.equal(await p.locator('.period').count(),2);
+    await clean();
+    await load([task,{...other,a:start+1200,b:start+1202},{...fixed,a:start+2500}]);
+    await fit();
+    assert.equal(await p.locator('#segmentPicker option').count(),3);
+    await p.click('#segmentNext');
+    assert.equal(await p.getAttribute('.tag','data-key'),'other');
+    await p.selectOption('#segmentPicker','3');
+    assert.equal(await p.isVisible('.point[data-key="fixed"]'),true);
+    assert.equal(await p.isDisabled('#segmentNext'),true);
+    await p.click('#segmentPrev');await p.click('#segmentExit');
+    assert.equal(await p.isVisible('#segments'),false);
+    await clean();
+    // 分段留白中露出上一段的任务时，仍滚到本段目标所在列。
+    await p.setViewportSize({width:410,height:720});
+    await load();
+    const days = await p.locator('#plot').evaluate(el=>Math.floor((el.clientHeight-64)/2.75)-14);
+    await load([{...task,a:start,b:start+days-1},{...other,p:'p5',a:start+days,b:start+days+1}]);
+    await fit();await p.click('#segmentNext');await settle(p);
+    const target = await p.locator('.tag[data-key="other"]').boundingBox();
+    assert.ok(target.x>=84&&target.x+target.width<=399);
+    await load([]);await fit();await clean();
+    assert.equal(await p.isVisible('.empty'),true);
+
+    // 指针停在边缘后不再发送移动事件，等待日期范围跨过一整屏。
+    await p.setViewportSize({width:1280,height:810});
+    await load();
+    const original = await range();
+    async function dragEdge(bottom) {
+      const rect = await p.locator('#plot').boundingBox();
+      const bar = await p.locator('.tag[data-key="main"]').boundingBox();
+      const first = (await range()).slice(0,10);
+      await p.mouse.move(bar.x+8,bar.y+8);
+      await p.mouse.down();
+      await p.mouse.move(bar.x+8,rect.y+(bottom?rect.height-2:2));
+      await p.waitForFunction(({first,sign})=>{
+        const current = document.querySelector('#range').title.slice(0,10);
+        return sign*(Date.parse(current)-Date.parse(first))>=7*86400000;
+      },{first,sign:bottom?1:-1});
+      assert.equal(await p.isDisabled('#undo'),true);
+    }
+    await dragEdge(false);
+    await press('Escape');await p.mouse.up();
+    assert.equal(await range(),original);
+    await clean();
+    await dragEdge(true);
+    await p.mouse.up();
+    const destination = await range();
+    const moved = (await download()).items;
+    const delta = moved[0].a-task.a;
+    assert.ok(delta>=7);
+    assert.deepEqual(moved,[{...task,a:task.a+delta,b:task.b+delta},{...node,a:node.a+delta},fixed,other]);
+    await press('Control+z');await clean();
+    assert.equal(await range(),original);
+    assert.deepEqual((await download()).items,items);
+    await press('Control+Shift+z');
+    assert.equal(await range(),destination);
+    assert.deepEqual((await download()).items,moved);
+    await p.click('#filter');await act('week');
+    const thisWeek = await range();
+    await press('Control+z');
+    assert.equal(await range(),thisWeek);
+    assert.deepEqual(errors,[]);
+    console.log(channel,'通过项目对照、隐藏排序、恢复、完整导出、分段浏览与跨屏拖动检查');
+  } finally {await browser.close()}
+}
+(async()=>{
+  for(const channel of process.argv.length>2?process.argv.slice(2):['chrome','msedge'])await test(channel);
+})().catch(error=>{console.error(error);process.exitCode=1});
