@@ -1,6 +1,6 @@
 # Dayrill · 日溪
 
-**[在线体验](https://caojh0.github.io/Dayrill/)** · [下载与离线使用](#下载与离线使用)
+**[在线体验](https://caojh0.github.io/Dayrill/)** · [下载与离线使用](#下载与离线使用) · [开发规划](./docs/roadmap.md)
 
 一份可以离线编辑的纵向甘特图。程序和排期都保存在同一个 HTML 文件里。
 
