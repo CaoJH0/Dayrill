@@ -1,0 +1,218 @@
+// 需要 Node.js、Playwright 和桌面浏览器。运行 node tests/v1.1.cjs [chrome|msedge]
+// 只使用虚构排期和内存文件，不会调用系统选取器或写入本地 HTML。
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const {pathToFileURL} = require('node:url');
+const {chromium} = require('playwright');
+const entry = require.resolve('../index.html');
+const html = fs.readFileSync(entry, 'utf8');
+const record = text => text.match(/<script id="plan-data" type="application\/json">(.*?)<\/script>/)[1];
+const raw = record(html);
+const start = Date.UTC(2024, 0, 1) / 86400000;
+const task = (n, a, b, status='已完成') => ({
+  id:'t'+n, p:'p1', title:'任务'+n, a:start+a, b:start+b, status, note:'原备注'
+});
+const settle = page => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+const guarded = page => page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', {cancelable:true})));
+async function checkStack(locator,items) {
+  const rows = await locator.evaluateAll(els=>els.map(el=>{
+    const {top,bottom} = el.getBoundingClientRect();
+    return {top,bottom,ids:el.dataset.key.split(',')};
+  }));
+  assert.deepEqual(rows.flatMap(row=>row.ids),items.map(o=>o.id));
+  assert.ok(rows.every((row,i)=>!i||row.top>=rows[i-1].bottom));
+  return rows;
+}
+
+async function test(channel) {
+  const browser = await chromium.launch({channel, headless:true});
+  try {
+    const ctx = await browser.newContext({offline:true, viewport:{width:1440, height:785}});
+    ctx.setDefaultTimeout(5000);
+    const errors = [];
+    ctx.on('page', p => p.on('pageerror', e => errors.push(e.message)));
+    const page = await ctx.newPage();
+    const url = 'https://dayrill.test/';
+    let source;
+    await page.route(url, route => route.fulfill({contentType:'text/html; charset=utf-8', body:source}));
+    async function load(items, span=90) {
+      const data = JSON.parse(raw);
+      data.plan.items = items;
+      data.plan.view = {start,span,months:0};
+      source = html.replace(raw, JSON.stringify(data));
+      await page.goto(url);
+      await page.waitForSelector('.lane');
+      await settle(page);
+    }
+    const undo = () => page.keyboard.press('Control+z');
+    const esc = () => page.keyboard.press('Escape');
+    const act = key => page.click('.formfoot [data-act="'+key+'"]:visible');
+    const columns = () => page.evaluate(() => {
+      const scroller = document.querySelector('#scroller');
+      const read = sel => [...document.querySelectorAll(sel)].map(el => {
+        const {x,width} = el.getBoundingClientRect();
+        return {id:el.dataset.p,x,width};
+      });
+      return {heads:read('.colhead'), lanes:read('.lane'), overflow:scroller.scrollWidth-scroller.clientWidth};
+    });
+    async function checkColumns(order) {
+      const {heads,lanes,overflow} = await columns();
+      assert.deepEqual(heads,lanes);
+      assert.deepEqual(heads.map(h=>h.id),order);
+      assert.equal(overflow,0);
+      assert.equal(heads.find(h=>h.id==='p1').width,514);
+    }
+    await load([task(1,3,20,'进行中'),task(2,3,20),task(3,3,20),task(4,3,20)]);
+    const initial = ['p1','p2','p3','p4','p5'];
+    await checkColumns(initial);
+    async function reorder(from,to) {
+      const names = page.locator('.name');
+      await names.nth(from).dragTo(names.nth(to));
+      await settle(page);
+    }
+    await reorder(0,4);
+    await checkColumns(['p2','p3','p4','p5','p1']);
+    await reorder(0,4);
+    await checkColumns(['p3','p4','p5','p1','p2']);
+    await page.locator('.name').nth(4).press('Alt+ArrowLeft');
+    await checkColumns(['p3','p4','p5','p2','p1']);
+    await undo(); await undo(); await undo();
+    await checkColumns(initial);
+    await page.click('#more');
+    assert.doesNotMatch(await page.innerText('#storage'),/未保存/);
+    assert.equal(await guarded(page),false);
+
+    const dense = Array.from({length:45},(_,i)=>task(i,2*i,2*i+1));
+    await load(dense);
+    await checkStack(page.locator('.tag'),dense);
+    assert.equal(await page.locator('.period').count(),dense.length);
+    const group = page.locator('.tag.bundle').first();
+    const ids = (await group.getAttribute('data-key')).split(',');
+    await group.click();
+    assert.deepEqual(await page.locator('#pop [data-open]').evaluateAll(els=>els.map(el=>el.dataset.open)),ids);
+    await page.locator('#pop [data-open]').last().click();
+    assert.equal(await page.inputValue('#title'),dense.find(o=>o.id===ids.at(-1)).title);
+    await esc();
+    await group.click();
+    await act('expand');
+    for (const id of ids) assert.ok(await page.locator('.tag[data-key="'+id+'"]').isVisible());
+
+    const node = {id:'n',p:'p1',a:start+10,parent:'t1',title:'节点',status:'未开始',note:'',follow:true};
+    const nodes = dense.map(t=>({...node,id:'n'+t.id,parent:t.id,a:t.a}));
+    await load([...dense,...nodes]);
+    const pins = await checkStack(page.locator('.point'),nodes);
+    await page.locator('.point.group').first().click();
+    assert.deepEqual(await page.locator('#pop .owner').allTextContents(),dense.slice(0,pins[0].ids.length).map(o=>o.title));
+    await esc();
+
+    await load([task(1,8,18),node,{...node,id:'fixed',a:start+15,follow:false}],30);
+    await page.click('.tag.t');
+    await page.fill('#note','尚未提交的备注');
+    await act('delete');
+    assert.equal(await guarded(page),true);
+    await act('cancel');
+    assert.equal(await page.inputValue('#note'),'尚未提交的备注');
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'note');
+    await act('delete');
+    await act('keep');
+    assert.equal(await page.locator('.point:not(.in)').count(),2);
+    await undo();
+    assert.equal(await page.locator('.point.in').count(),2);
+    await page.click('.point[data-key="n"]');
+    await page.uncheck('#follow');
+    await act('delete');
+    await esc();
+    assert.equal(await page.isChecked('#follow'),false);
+    await esc();
+    await page.locator('.config').first().click();
+    await page.fill('#projectTitle','新项目名');
+    await act('delete');
+    await page.mouse.click(2,2);
+    assert.equal(await page.inputValue('#projectTitle'),'新项目名');
+    await esc();
+    assert.equal(await guarded(page),false);
+
+    // 只观察整个绘图区被替换的次数和日期，不计悬停高亮。
+    const dates = () => page.locator('.period,.point').evaluateAll(els=>els.map(el=>el.getAttribute('aria-label')));
+    const original = await dates();
+    const step = await page.locator('#plot').evaluate(el => (el.clientHeight-24)/30);
+    const {x,y} = await page.locator('.tag.t').boundingBox();
+    const drag = async () => {
+      await page.mouse.move(x+6,y+8);
+      await page.mouse.down();
+      await page.mouse.move(x+6,y+8+step);
+    };
+    await drag();
+    await esc();
+    await page.mouse.up();
+    assert.deepEqual(await dates(),original);
+    assert.equal(await guarded(page),false);
+    await page.evaluate(()=>{
+      window.framesSeen = [];
+      new MutationObserver(changes=>{
+        for(const change of changes)for(const el of change.addedNodes){
+          const bar=el.querySelector('.period');
+          if(bar)window.framesSeen.push(bar.getAttribute('aria-label'));
+        }
+      }).observe(document.querySelector('#plot'),{childList:true});
+    });
+    await drag();
+    await page.mouse.up();
+    const moved = await dates();
+    assert.notEqual(moved[0],original[0]);
+    assert.notEqual(moved[1],original[1]);
+    assert.equal(moved[2],original[2]);
+    const frames = await page.evaluate(()=>window.framesSeen);
+    assert.ok(frames.length>0&&frames.length<=2&&frames.every(date=>date===moved[0]));
+    assert.equal(await guarded(page),true);
+    await undo();
+    assert.deepEqual(await dates(),original);
+    assert.equal(await guarded(page),false);
+    await checkPendingWrite(ctx);
+    assert.deepEqual(errors,[]);
+    console.log(channel,'通过列宽与排序、密集排期、草稿保护、拖动、撤销、异步保存检查');
+  } finally {
+    await browser.close();
+  }
+}
+
+async function checkPendingWrite(ctx) {
+  const page = await ctx.newPage();
+  await page.addInitScript(source=>{
+    window.disk=source;
+    window.showOpenFilePicker=async()=>[{
+      name:'index.html',
+      queryPermission:async()=>'granted',
+      getFile:async()=>new Blob([window.disk]),
+      createWritable:async()=>({
+        async write(data){
+          if(window.disk===source)await new Promise(resolve=>window.resumeWrite=resolve);
+          this.text=data;
+        },
+        async close(){window.disk=this.text}
+      })
+    }];
+  },html);
+  await page.goto(pathToFileURL(entry).href);
+  await page.click('#storage');
+  const saved = () => page.waitForFunction(()=>document.querySelector('#storage').textContent==='已保存');
+  await saved();
+  await page.locator('.name').first().dblclick();
+  await page.fill('.editname','写入中');
+  await page.press('.editname','Enter');
+  await page.waitForFunction(()=>!!window.resumeWrite);
+  await page.keyboard.press('Control+z');
+  assert.equal(await guarded(page),true);
+  await page.evaluate(()=>window.resumeWrite());
+  await saved();
+  const disk = JSON.parse(record(await page.evaluate(()=>window.disk)));
+  assert.deepEqual(disk.plan.projects,JSON.parse(raw).plan.projects);
+  assert.equal(await guarded(page),false);
+  await page.click('#storage');
+  await page.click('[data-act=disconnect]');
+  await page.waitForFunction(()=>document.querySelector('#storage').textContent==='关联原文件');
+}
+
+(async()=>{
+  for(const channel of process.argv.length>2?process.argv.slice(2):['chrome','msedge'])await test(channel);
+})().catch(error=>{console.error(error);process.exitCode=1});

@@ -42,8 +42,8 @@ button.primary:hover:not(:disabled){color:white;background:#245849}
 #corner{display:flex;align-items:center}
 #project{font-size:14px;padding:6px 7px;gap:4px;margin-left:-6px}
 #project svg{width:15px}
-#headings,#plot{display:flex;position:relative}
-.colhead,.lane{position:relative;flex:1 1 0;min-width:0}
+#headings,#plot{display:grid;grid-template-columns:var(--columns);position:relative}
+.colhead,.lane{position:relative;min-width:0}
 .colhead{display:flex;align-items:center;padding:0 5px 0 6px;gap:2px}
 /* 标记对齐时间轴，项目名对齐任务文字。聚焦时只改变颜色和标记，不改变排版。 */
 .name{position:relative;justify-content:flex-start;min-width:0;flex:1;font-size:18px;font-weight:600;text-align:left;padding:7px 3px 7px 27px;color:var(--ink)}
@@ -109,6 +109,8 @@ input.editname{border:1px solid #508e7b;border-radius:7px;flex:1;min-width:0;pad
  .period:before,.point:after,.point.group{transition:background-color .16s ease,border-color .16s ease}
 }
 .tag.multi{cursor:pointer}
+.tag .count{flex:none;color:var(--accent);background:#ebf5ef;border-radius:4px;padding:0 4px;font-size:12px;line-height:17px;font-weight:600}
+.tag .count.overdue{color:#ac421d;background:#fff2eb}
 .tag.on .title{color:#175545;text-decoration:underline;text-underline-offset:4px;text-decoration-color:#a6bfb8}
 .tag.done{opacity:.62}
 .tag.tight{font-size:13px}
@@ -154,6 +156,7 @@ footer svg{width:16px}
 .itemline{display:flex;align-items:center;gap:10px;text-align:left;padding:5px 0;min-width:0;width:100%;color:#32453f;white-space:normal}
 button.itemline{padding:7px 6px}
 .itemline .clip,.itemline .text{min-width:0;flex:1;overflow-wrap:anywhere}
+.itemline .owner{display:block;font-size:12px;color:var(--muted)}
 .itemline time{font:13px var(--mono);color:#52645e}
 .itemline small{font-size:12px;color:#76807f;flex:none}
 .mini{font-size:13px;color:var(--accent);font-weight:500;padding:4px 6px}
@@ -268,8 +271,10 @@ function fileStore(report, notice) {
   const id=file.id;
   const shell='<!DOCTYPE html>\n'+document.documentElement.outerHTML;
   let base=null, expected=originalText, target=null, revision=file.version, stamp=file.savedAt;
-  let latest=0, saved=0, running=false, linking=false, message='', conflict=false;
-  let pending=file.plan;
+  let running=false, linking=false, message='', conflict=false;
+  // 视图随排期一起保存，单纯浏览日期不算修改。
+  const content=({view,...plan})=>JSON.stringify(plan);
+  let pending=file.plan, latest=content(pending), saved=latest;
   const name=(()=>{try{return decodeURIComponent(location.pathname.split('/').pop())}catch{return ''}})();
   const part=(text)=>{
     const p=text.indexOf(start), a=p+start.length,b=text.indexOf(stop,a);
@@ -277,7 +282,9 @@ function fileStore(report, notice) {
     return {raw:text.slice(a,b),replace:s=>text.slice(0,a)+s+text.slice(b)};
   };
   const json=(obj)=>JSON.stringify(obj).replace(/[&<>\u2028\u2029]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
-  const dirty=()=>latest!==saved;
+  const changed=()=>latest!==saved;
+  // 写入期间撤销，即使页面暂时回到旧内容，也要等磁盘最终写回再允许关闭。
+  const dirty=()=>running||conflict||changed();
   // 在线体验没有本地原文件，下载副本后再开启自动保存。
   const supported=location.protocol==='file:'&&typeof window.showOpenFilePicker==='function'&&self.isSecureContext;
   let remembered=null;
@@ -316,8 +323,8 @@ function fileStore(report, notice) {
   }
   const namedLock=fn=>navigator.locks?navigator.locks.request('vertical-gantt:'+id,fn):fn();
   async function writeOne(){
-    if(!dirty()||!target||conflict)return;
-    const h=target,serial=latest,version=revision+1,now=new Date().toISOString();
+    if(!changed()||!target||conflict)return;
+    const h=target,snapshot=latest,version=revision+1,now=new Date().toISOString();
     const raw=json({format:file.format,id,version,savedAt:now,plan:pending});
     const disk=await readFile(h);
     if(disk!==base)stale();
@@ -333,8 +340,9 @@ function fileStore(report, notice) {
       if(stream)try{await stream.abort()}catch{}
       throw e;
     }
+    saved=null; // 写入已提交，等回读确认磁盘内容。
     if(await readFile(h)!==text)stale();
-    base=text; expected=raw; revision=version; stamp=now; saved=serial;
+    base=text; expected=raw; revision=version; stamp=now; saved=snapshot;
   }
   function explain(e){
     if(e.name==='NotAllowedError'||e.name==='SecurityError')return '需要写入授权。请重新关联文件，或另存副本。';
@@ -344,9 +352,9 @@ function fileStore(report, notice) {
     return e.name==='Error'?e.message:'保存失败。页面中的修改仍在，请重试或另存副本。';
   }
   async function flush(){
-    if(!target||!dirty()||running||linking||message||conflict)return;
+    if(!target||!changed()||running||linking||message||conflict)return;
     running=true;emit();
-    try{while(dirty()&&target&&!conflict)await namedLock(writeOne)}
+    try{while(changed()&&target&&!conflict)await namedLock(writeOne)}
     catch(e){message=explain(e);notice(message)}
     finally{running=false;emit()}
   }
@@ -395,18 +403,19 @@ function fileStore(report, notice) {
     }finally{linking=false;emit();flush()}
   }
   async function disconnect(){
-    if(linking||running||dirty())return;
+    if(linking||dirty())return;
     linking=true;emit();
     try{
-      await fileLink('delete');
+      if(remembered)await fileLink('delete');
       remembered=target=null;message='';
       notice('已解除本浏览器中的文件关联，原文件内容不变。');
     }catch{notice('未能解除关联，请稍后重试。')}
     finally{linking=false;emit();flush()}
   }
   function queue(plan){
-    pending=plan;latest++;emit();flush();
-    if(!target&&!linking&&!message&&latest===1)notice(remembered?'修改暂留在本页。点击“恢复自动保存”并允许写入，或另存副本。':
+    const wasDirty=dirty();
+    pending=plan;latest=content(plan);emit();flush();
+    if(!target&&!linking&&!message&&!wasDirty&&changed())notice(remembered?'修改暂留在本页。点击“恢复自动保存”并允许写入，或另存副本。':
       supported?'修改暂留在本页。点击“关联原文件”开启自动保存，或另存副本。':'修改暂留在本页。请另存副本，以保留最新排期。');
   }
   function copy(plan){
@@ -640,12 +649,7 @@ function placeLabels(labels){
   // 同行但处于不同轨道的标签可以共享高度，只有相交的标签才需要避让。
   const overlaps=(a,b)=>a.x<b.x+b.w&&b.x<a.x+a.w;
   labels.sort((a,b)=>a.y-b.y);
-  let gap=22;
-  for(const [i,l] of labels.entries()){
-    l.rank=1;
-    for(let j=0;j<i;j++)if(overlaps(l,labels[j]))l.rank=Math.max(l.rank,1+labels[j].rank);
-    if(l.rank>1)gap=Math.min(gap,(viewH-26)/(l.rank-1));
-  }
+  const gap=22;
   for(const [i,l] of labels.entries()){
     l.pos=Math.max(12,l.y);
     for(let j=0;j<i;j++)if(overlaps(l,labels[j]))l.pos=Math.max(l.pos,labels[j].pos+gap);
@@ -655,19 +659,32 @@ function placeLabels(labels){
     l.pos=Math.min(viewH-13,l.pos);
     for(let j=i+1;j<labels.length;j++)if(overlaps(l,labels[j]))l.pos=Math.min(l.pos,labels[j].pos-gap);
   }
+  if(labels.every(l=>l.pos>=12))return labels;
+
+  // 整列放不下时按日期就近分行，仅合并同一行内相交的名称。
+  const rows=Math.max(1,Math.floor((viewH-26)/gap)),pitch=(viewH-26)/rows;
+  for(const l of labels)l.pos=12+clamp(Math.round((l.y-12)/pitch),0,rows)*pitch;
+  labels.sort((a,b)=>a.pos-b.pos||a.x-b.x||a.w-b.w);
+  const packed=[];
+  for(const l of labels){
+    const prev=packed.at(-1);
+    if(prev&&prev.pos===l.pos&&overlaps(prev,l)){
+      prev.arr.push(...l.arr);
+      prev.bundle=true;
+    }else packed.push({...l,arr:l.arr.slice()});
+  }
+  for(const l of packed)if(l.bundle)l.arr.sort((a,b)=>a.a-b.a);
+  return packed;
 }
 function drawLane({p,slots},width){
   const out=['<div class="lane '+emph(p)+'" data-p="'+esc(p.id)+'"><i class="rail"></i>'];
-  const labels=[];
+  const labels=[],pins=[],lastPin=new Map();
+  const attr=(group,name)=>{
+    const key=group.map(node=>node.id).join(',');
+    return ' data-key="'+esc(key)+'" aria-label="'+esc(name)+'"';
+  };
   for(const {o,groups,set,slot} of slots){
-    const gap=(width-9)/set.n,x=18+gap*slot;
-    const attr=(group,name)=>{
-      const key=group.map(node=>node.id).join(',');
-      return ' data-key="'+esc(key)+'" aria-label="'+esc(name)+'"';
-    };
-    const tag=(arr,name,y,kind)=>{
-      labels.push({x:x+15,w:Math.max(37,gap-29),y,arr,name,kind});
-    };
+    const gap=(width-9)/set.n,x=18+gap*slot,w=Math.max(37,gap-29);
     if(o){
       const y0=startY(o.a),y1=startY(o.b+1);
       const nodes=children.get(o.id)||[];
@@ -684,26 +701,37 @@ function drawLane({p,slots},width){
         out.push('<button class="hit period'+(drag?.id===o.id?' moving':'')+'"'+attr([o],o.title+'，'+periodText(o))+
           ' style="left:'+x+'px;top:'+y+'px;height:'+h+'px">'+
           (y0>=0?'<span class="grip" data-edge="a"></span>':'')+(y1<=viewH?'<span class="grip" data-edge="b"></span>':'')+'</button>');
-        tag([o],o.title,Math.max(13,y0+Math.min(8,step/2)),'t');
+        labels.push({x:x+15,w,y:Math.max(13,y0+Math.min(8,step/2)),arr:[o],name:o.title,kind:'t'});
       }
     }
     for(const group of groups){
-      const item=group[0],multi=group.length>1;
-      const y=(dayY(item.a)+dayY(group.at(-1).a))/2;
-      const name=multi?group.length+' 个节点':item.title;
-      out.push('<button class="hit point'+(o?' in':'')+(multi?' group':'')+(drag?.id===item.id?' moving':'')+'"'+
-        attr(group,multi?name:item.title+'，'+when(item.a))+' style="left:'+x+'px;top:'+y+'px">'+(multi?group.length:'')+'</button>');
-      tag(group,multi?item.title+' 等':name,y,multi?'multi':(o?'':'solo'));
+      // 同一轨道上的相邻任务也可能出现相互遮挡的圆点。只合并显示，不改节点所属任务。
+      const prev=lastPin.get(x),y=(dayY(group[0].a)+dayY(group.at(-1).a))/2;
+      if(prev&&y-prev.y<22){
+        prev.group.push(...group);
+        prev.y=(dayY(prev.group[0].a)+dayY(group.at(-1).a))/2;
+        prev.w=Math.min(prev.w,w);
+      }else{
+        const pin={x,w,y,group:group.slice()};
+        pins.push(pin);lastPin.set(x,pin);
+      }
     }
   }
-  placeLabels(labels);
-  for(const l of labels){
-    const o=l.arr[0],flag=late(o);
-    const badge=flag?(l.w>110?lateTag(o):'<span class="late">+'+flag+'天</span>'):'';
-    const cls=l.kind+(l.arr.every(t=>t.status==='已完成')?' done':'')+(l.w<97?' tight':'')+(drag?.id===o.id?' moving':'');
+  for(const {x,w,y,group} of pins){
+    const item=group[0],multi=group.length>1;
+    out.push('<button class="hit point'+(item.parent?' in':'')+(multi?' group':'')+(drag?.id===item.id?' moving':'')+'"'+
+      attr(group,multi?group.length+' 个节点':item.title+'，'+when(item.a))+' style="left:'+x+'px;top:'+y+'px">'+(multi?group.length:'')+'</button>');
+    labels.push({x:x+15,w,y,arr:group,name:item.title+(multi?' 等':''),kind:multi?'multi':(item.parent?'':'solo')});
+  }
+  for(const l of placeLabels(labels)){
+    const o=l.arr[0],flag=late(o),bundle=l.bundle;
+    const badge=bundle?'<span class="count'+(l.arr.some(late)?' overdue':'')+'">+'+(l.arr.length-1)+'</span>':
+      flag?(l.w>110?lateTag(o):'<span class="late">+'+flag+'天</span>'):'';
+    const cls=(bundle?'multi bundle':l.kind)+(l.arr.every(t=>t.status==='已完成')?' done':'')+(l.w<97?' tight':'')+(drag?.id===o.id?' moving':'');
     const key=l.arr.map(node=>node.id).join(',');
-    out.push('<button class="hit tag '+cls+'" data-key="'+esc(key)+'" aria-label="'+esc(l.arr.length===1?o.title+'，'+periodText(o):l.arr.length+' 个节点')+
-      '" style="top:'+l.pos+'px;left:'+l.x+'px;max-width:'+l.w+'px"><span class="title">'+esc(l.name)+'</span>'+badge+'</button>');
+    const label=bundle?o.title+' 等 '+l.arr.length+' 项安排，单击查看全部':l.arr.length===1?o.title+'，'+periodText(o):l.arr.length+' 个节点';
+    out.push('<button class="hit tag '+cls+'" data-key="'+esc(key)+'" aria-label="'+esc(label)+
+      '" style="top:'+l.pos+'px;left:'+l.x+'px;max-width:'+l.w+'px"><span class="title">'+esc(bundle?o.title:l.name)+'</span>'+badge+'</button>');
   }
   out.push('</div>');
   return out.join('');
@@ -716,15 +744,21 @@ function render(data=model,preview=false){
   if(!preview){
     if(focusId&&!getProject(focusId))focusId='';
     setRange();drawHead();
-    const colMin=Math.max(173,...layout.map(c=>c.max*(c.max>1&&c.slots.some(s=>s.o&&late(s.o))?127:90)+6));
-    board.style.minWidth='calc(var(--gutter) + '+(colMin*layout.length)+'px)';
+    // 只为有逾期标记的并行区段加宽。表头和图列共用轨道，拖动改期时保留原宽。
+    const minima=layout.map(({max,slots})=>{
+      let width=Math.max(173,max*90+6);
+      for(const {o,set} of slots)if(o&&late(o))width=Math.max(width,set.n*127+6);
+      return width;
+    });
+    board.style.setProperty('--columns',minima.map(w=>'minmax('+w+'px,1fr)').join(' '));
+    board.style.minWidth='calc(var(--gutter) + '+minima.reduce((a,b)=>a+b,0)+'px)';
     viewH=Math.max(50,plot.clientHeight);
     step=(viewH-24)/span;
     $('undo').disabled=!undoStack.length;
   }
-  const w=plot.clientWidth/layout.length;
+  const widths=Array.from(heads.children,h=>h.getBoundingClientRect().width);
   const empty=!preview&&!data.items.length?'<div class="empty"><b>单击空白处添加节点</b><span>·</span>上下拖动创建任务</div>':'';
-  plot.innerHTML=drawAxis()+layout.map(c=>drawLane(c,w)).join('')+empty;
+  plot.innerHTML=drawAxis()+layout.map((c,i)=>drawLane(c,widths[i])).join('')+empty;
   if(!pop.hidden)position(pop,anchor);
 }
 function drawSoon(){
@@ -764,23 +798,28 @@ function glow(key=''){
 function hideHint(){
   clearTimeout(hoverTimer);hint.hidden=true;hoverKey='';glow();
 }
-const listRow=(o,button=false)=>{
+const shortDate=d=>iso(d).slice(5).replace('-','/');
+const listRow=(o,button=false,showOwner=false)=>{
   const tag=button?'button':'div';
   const mark=o.parent&&o.follow===false?'<small>日期固定</small>':'';
+  const owner=showOwner&&o.parent?'<span class="owner">'+esc(indices.get(o.parent)?.title)+'</span>':'';
+  const date=task(o)&&o.a!==o.b?shortDate(o.a)+'–'+shortDate(o.b):shortDate(o.a);
   return '<'+tag+' class="itemline"'+(button?' type="button" data-open="'+esc(o.id)+'"':'')+'>'+
-    '<time>'+iso(o.a).slice(5).replace('-','/')+'</time><span class="'+(button?'text':'clip')+'">'+esc(o.title)+'</span>'+mark+'</'+tag+'>';
+    '<time>'+date+'</time><span class="'+(button?'text':'clip')+'">'+esc(o.title)+owner+'</span>'+mark+lateTag(o)+'</'+tag+'>';
 };
 const groupData=key=>key.split(',').map(id=>indices.get(id)).filter(Boolean);
-function listPreview(items){
-  return items.slice(0,6).map(o=>listRow(o)).join('')+(items.length>6?'<div class="minor">另有 '+(items.length-6)+' 个，单击查看全部</div>':'');
+const mixedGroup=arr=>arr.length>1&&arr.some(o=>task(o)||o.parent!==arr[0].parent);
+function listPreview(items,showOwner=false){
+  return items.slice(0,6).map(o=>listRow(o,false,showOwner)).join('')+(items.length>6?'<div class="minor">另有 '+(items.length-6)+' 个，单击查看全部</div>':'');
 }
 function showHint(el,e){
   if(active||drag||!el?.isConnected)return;
   const key=el.dataset.key,arr=groupData(key),o=arr[0];
   if(!o)return;
-  const parent=indices.get(o.parent),nodes=children.get(o.id)||[];
-  const sub='<span class="clip">'+esc(projectNames.get(o.p))+' · '+(arr.length>1?arr.length+' 个节点':task(o)?'持续任务':parent?'关联节点':'独立节点')+'</span>';
-  const body=arr.length>1?listPreview(arr):
+  const mixed=mixedGroup(arr),parent=!mixed&&indices.get(o.parent),nodes=children.get(o.id)||[];
+  const kind=arr.length>1?arr.length+(arr.some(task)?' 项安排':' 个节点'):task(o)?'持续任务':parent?'关联节点':'独立节点';
+  const sub='<span class="clip">'+esc(projectNames.get(o.p))+' · '+kind+'</span>';
+  const body=arr.length>1?listPreview(arr,mixed):
     '<h2>'+esc(o.title)+'</h2><div class="meta">'+periodText(o)+'</div>'+
     (o.note?'<div class="notes">'+esc(o.note)+'</div>':'')+
     (nodes.length?'<div class="divide"><div class="subhead">关联节点 · '+nodes.length+'</div>'+listPreview(nodes)+'</div>':'');
@@ -816,12 +855,35 @@ function closeCard(){
     if(focused)label.focus({preventScroll:true});
   }
 }
+// 暂时隐藏编辑器，保留原表单、校验信息和未提交标记。
+function showRemoval(name,message,buttons,act){
+  const header=pop.querySelector('.header'),form=pop.querySelector('form'),scroll=pop.scrollTop;
+  const panel=document.createElement('div'),title='删除“'+name+'”';
+  panel.innerHTML=head(title)+'<p class="helptext">'+esc(message)+'</p><div class="formfoot">'+buttons+'</div>';
+  panel.querySelector('.header button').title='取消删除，返回编辑';
+  active.removal={act,cancel(){
+    delete active.removal;
+    panel.remove();header.hidden=form.hidden=false;
+    pop.setAttribute('aria-label',header.textContent);
+    position(pop,anchor);pop.scrollTop=scroll;
+    active.lastField?.focus();
+  }};
+  header.hidden=form.hidden=true;
+  pop.prepend(panel);pop.setAttribute('aria-label',title);
+  position(pop,anchor);pop.scrollTop=0;
+  panel.querySelector('.formfoot [data-act=cancel]').focus();
+}
+function cancelCard(){
+  if(active?.removal)active.removal.cancel();
+  else closeCard();
+}
 function alertField(msg,el){
   const box=pop.querySelector('.error');if(box)box.textContent=msg;
   position(pop,anchor);el?.focus();return false;
 }
 function finish(){
   if(!active)return true;
+  if(active.removal){cancelCard();return false}
   const result=active.save?.();
   if(result===false)return false;
   closeCard();return true;
@@ -829,12 +891,13 @@ function finish(){
 function openFromKey(key,a){
   const arr=groupData(key);if(!arr.length)return;
   if(arr.length===1){editItem(arr[0],a,false);return}
-  const group=arr.map(o=>listRow(o,true)).join('');
-  showCard(head('选择节点 · '+arr.length)+'<div class="minor">'+esc(projectNames.get(arr[0].p))+' · '+
-    esc(indices.get(arr[0].parent)?.title||'独立节点')+'</div><div class="divide">'+group+'</div>'+
+  const mixed=mixedGroup(arr),group=arr.map(o=>listRow(o,true,mixed)).join('');
+  const context=esc(projectNames.get(arr[0].p))+(mixed?'':' · '+esc(indices.get(arr[0].parent)?.title||'独立节点'));
+  showCard(head((arr.some(task)?'选择安排':'选择节点')+' · '+arr.length)+'<div class="minor">'+context+'</div><div class="divide">'+group+'</div>'+
     '<div class="formfoot"><span class="left"></span>'+action('expand','放大这一段','mini')+'</div>',a,{
     key,act:k=>{if(k==='expand'){
-      closeCard();months=0;span=Math.min(span,Math.max(7,(arr.at(-1).a-arr[0].a+1)*2));goTo(Math.floor((arr[0].a+arr.at(-1).a)/2));
+      const first=Math.max(Math.floor(start),arr[0].a),last=Math.max(first,arr.at(-1).a);
+      closeCard();months=0;span=Math.min(span,Math.max(7,(last-first+1)*2));goTo(Math.floor((first+last)/2));
     }}
   });
 }
@@ -867,7 +930,7 @@ function editItem(source,place,fresh){
     field('备注','<textarea id="note" rows="3" placeholder="添加详情…"></textarea>')+linked+formFoot(!fresh)+'</form>';
   const controller={key:fresh?'':source.id,save:()=>save(false),act:k=>{
     if(k==='task'||k==='node'){isPeriod=k==='task';paint();return}
-    if(k==='delete'){confirmRemove(source,place);return}
+    if(k==='delete'){confirmRemove(source);return}
     if(k==='add'){
       const a=parse($('from').value),b=parse($('to').value);
       if(!save(true))return;
@@ -933,18 +996,16 @@ function editItem(source,place,fresh){
 }
 
 
-function confirmRemove(o,place){
+function confirmRemove(o){
   const n=children.get(o.id)?.length||0;
   const line=n?'关联的 '+n+' 个节点可以保留为独立节点，日期和备注不变。':'删除后可以用 Ctrl + Z 撤销。';
   const footer=(n?action('keep','只删任务，保留节点','mini'):'')+action('cancel','取消')+action('remove',n?'全部删除':'确认删除','danger');
-  showCard(head('删除“'+o.title+'”')+'<p class="helptext">'+line+'</p><div class="formfoot">'+footer+'</div>',place,{
-    act:k=>{
-      if(k!=='remove'&&k!=='keep')return;
-      const next=clone(model);
-      next.items=next.items.filter(t=>t.id!==o.id&&(k==='keep'||t.parent!==o.id));
-      for(const t of next.items)if(t.parent===o.id){delete t.parent;delete t.follow}
-      closeCard();commit(next);
-    }
+  showRemoval(o.title,line,footer,k=>{
+    if(k!=='remove'&&k!=='keep')return;
+    const next=clone(model);
+    next.items=next.items.filter(t=>t.id!==o.id&&(k==='keep'||t.parent!==o.id));
+    for(const t of next.items)if(t.parent===o.id){delete t.parent;delete t.follow}
+    closeCard();commit(next);
   });
 }
 function saveProjectName(id,name){
@@ -991,14 +1052,13 @@ function editProject(p,a){
     act:k=>{
       if(k!=='delete'||!p||model.projects.length<2)return;
       const items=model.items.filter(o=>o.p===p.id),n=items.filter(task).length;
-      showCard(head('删除“'+p.name+'”')+'<p>将同时删除 '+n+' 项任务和 '+(items.length-n)+' 个节点。可以使用 Ctrl + Z 撤销。</p>'+
-        '<div class="formfoot"><span class="left"></span>'+action('cancel','取消')+action('confirm','确认删除','danger')+'</div>',a,{
-        act:key=>{
-          if(key!=='confirm')return;
-          const next=clone(model);
-          next.projects=next.projects.filter(v=>v.id!==p.id);
-          next.items=next.items.filter(o=>o.p!==p.id);closeCard();commit(next);
-        }
+      const message='将同时删除 '+n+' 项任务和 '+(items.length-n)+' 个节点。可以使用 Ctrl + Z 撤销。';
+      const buttons='<span class="left"></span>'+action('cancel','取消')+action('confirm','确认删除','danger');
+      showRemoval(p.name,message,buttons,key=>{
+        if(key!=='confirm')return;
+        const next=clone(model);
+        next.projects=next.projects.filter(v=>v.id!==p.id);
+        next.items=next.items.filter(o=>o.p!==p.id);closeCard();commit(next);
       });
     }
   };
@@ -1015,7 +1075,7 @@ function storagePanel(){
   const msg=s.message||(s.remembered?'此浏览器已记住原文件。下次打开时，若写入权限仍有效，会自动恢复保存。解除关联会停止自动保存，文件内容不变。':
     '本次修改会自动写回原文件。浏览器未能记住关联，下次打开请重新选择文件。');
   const extra=s.message&&(s.linked||s.remembered)?action('retry','重试','primary'):
-    s.remembered&&!s.dirty?action('disconnect','解除关联','mini'):'';
+    s.linked&&!s.dirty?action('disconnect','解除关联','mini'):'';
   showCard(head(status)+'<p class="meta">'+esc(s.name)+'</p><p class="'+(s.message?'warntext':'helptext')+'">'+esc(msg)+'</p>'+
     '<p class="minor">文件上次保存　'+esc(last)+'</p><div class="formfoot">'+
     action('copy','另存副本',s.conflict?'primary':'mini left')+
@@ -1029,6 +1089,7 @@ function storagePanel(){
 function help(){
   showCard(head('操作说明')+'<div class="helptext">'+
     '<p><b>新建与编辑</b>　单击项目列空白处添加节点，上下拖动空白处创建持续任务。悬停看详情，单击编辑。点击卡片外部提交，Esc 取消，Ctrl + Z 撤销。</p>'+
+    '<p><b>密集排期</b>　名称旁的「+数字」表示此处还有其他安排。单击可逐项查看、编辑或放大这一段。任务线与节点仍按原日期显示。</p>'+
     '<p><b>关联节点</b>　打开任务，选择“添加节点”。关闭“跟随任务移动”可固定日期。超出任务范围时，细虚线会保留关联。单击数字可逐项编辑。</p>'+
     '<p><b>调整日期</b>　拖动任务名或粗线平移，拖动线的两端改变工期。拖动圆点改期。只有整体平移会带动跟随节点。未完成的持续任务从到期次日开始显示逾期天数。</p>'+
     '<p><b>项目</b>　鼠标悬停在标题或列内即可聚焦，移出项目区恢复总览。左右拖动项目名排序，按 Esc 取消。也可选中标题后按 Alt + ← / → 调整顺序。双击名称或点铅笔改名，通过“⋯”管理项目。</p>'+
@@ -1079,19 +1140,21 @@ function moveProject(d,x){
     d.started=true;
     const lanes=plot.querySelectorAll('.lane');
     d.columns=Array.from(heads.children,(h,i)=>[h,lanes[i]]);
+    d.bounds=d.columns.map(([h])=>h.getBoundingClientRect());
     board.classList.add('sorting');
     d.columns[d.from].forEach(el=>el.classList.add('moving'));
   }
-  const w=heads.getBoundingClientRect().width/d.columns.length;
-  const dx=clamp(x-d.x+scroller.scrollLeft-d.scroll,-d.from*w,(d.columns.length-1-d.from)*w);
-  const to=d.from+Math.round(dx/w);
+  // 用指针所在的原始列确定落点。仅限制拖动列的视觉位移，宽列也能拖到两端的窄列。
+  const bounds=d.bounds,from=bounds[d.from],cursor=x+scroller.scrollLeft-d.scroll;
+  const dx=clamp(cursor-d.x,bounds[0].left-from.left,bounds.at(-1).right-from.right);
+  const to=bounds.findIndex((r,i)=>cursor<r.right||i===bounds.length-1);
   d.columns[d.from].forEach(el=>el.style.transform='translateX('+dx+'px)');
   if(d.to!==to){
     d.to=to;
     d.columns.forEach((pair,i)=>{
       if(i===d.from)return;
-      const shift=i>d.from&&i<=to?-100:i<d.from&&i>=to?100:0;
-      pair.forEach(el=>el.style.transform='translateX('+shift+'%)');
+      const shift=i>d.from&&i<=to?-from.width:i<d.from&&i>=to?from.width:0;
+      pair.forEach(el=>el.style.transform='translateX('+shift+'px)');
     });
   }
   // 窄窗口下，指针停在可见区边缘时继续滚动。
@@ -1160,7 +1223,7 @@ function move(e){
     liveDate(periodText(d),e.clientX,e.clientY);
   }
 }
-function resetDrag(){
+function resetDrag(restore=true){
   const d=drag;drag=null;
   if(!d)return;
   const target=d.projectTitle||plot;
@@ -1174,13 +1237,13 @@ function resetDrag(){
     return;
   }
   plot.classList.remove('dragging');plot.querySelector('.tmp')?.remove();floater.hidden=true;
-  if(d.started)render();
+  if(restore&&d.preview)render();
 }
 function release(e){
   const d=drag;if(!d||e.pointerId!==d.pointer)return;
-  move(e);resetDrag();
+  move(e);resetDrag(false);
   if(d.projectTitle){reorderProject(d.from,d.to);return}
-  if(d.started&&d.id){commit(d.preview.draft);return}
+  if(d.preview){if(!commit(d.preview.draft))render();return}
   if(d.key){openFromKey(d.key,d.place);return}
   if(d.started)create(d.p,d.a,d.b,{...d.place,y:e.clientY-42});
   else create(d.p,d.from,null,d.place);
@@ -1199,10 +1262,14 @@ plot.addEventListener('click',e=>{
 window.addEventListener('blur',()=>{if(drag)resetDrag();hideHint();focusProject('')});
 
 
+pop.addEventListener('focusin',e=>{
+  if(active&&e.target.matches('input,textarea,select'))active.lastField=e.target;
+});
 pop.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b||!active)return;
   const k=b.dataset.act;
-  if(k==='cancel'){closeCard();return}
+  if(k==='cancel'){cancelCard();return}
+  if(active.removal){active.removal.act(k);return}
   if(b.dataset.open){
     const a=anchor,id=b.dataset.open;if(!finish())return;
     if(find(id))editItem(find(id),a,false);
@@ -1228,13 +1295,14 @@ document.addEventListener('click',e=>{
 document.addEventListener('keydown',e=>{
   if(e.isComposing)return;
   if(e.key==='Escape'){
-    if(drag)resetDrag();else if(active)closeCard();else hideHint();
+    if(e.repeat)return;
+    if(drag)resetDrag();else if(active)cancelCard();else hideHint();
     return;
   }
   if(active?.input)return;
   if(active){
     if((e.ctrlKey||e.metaKey)&&e.key==='Enter'&&pop.querySelector('form')){
-      e.preventDefault();pop.querySelector('form').requestSubmit();
+      e.preventDefault();if(!active.removal)pop.querySelector('form').requestSubmit();
     }
     if(e.key==='Tab'){
       const buttons=[...pop.querySelectorAll('input,button,textarea,select')].filter(b=>b.offsetWidth&&!b.disabled);

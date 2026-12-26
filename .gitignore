@@ -8,3 +8,6 @@
 /docs/*
 !/docs/preview.png
 !/docs/roadmap.md
+!/tests/
+/tests/*
+!/tests/v1.1.cjs
