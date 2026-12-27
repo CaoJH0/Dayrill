@@ -3,10 +3,15 @@
 !/.gitignore
 !/.gitattributes
 !/README.md
+!/TODO.md
+!/CHANGELOG.md
+!/CONTRIBUTING.md
 !/index.html
 !/docs/
 /docs/*
 !/docs/preview.png
+!/docs/guide.md
+!/docs/acceptance.md
 !/docs/roadmap.md
 !/tests/
 /tests/*
