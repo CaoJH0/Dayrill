@@ -33,8 +33,9 @@ async function test(channel) {
     page.setDefaultTimeout(5000);
     await page.clock.setFixedTime(new Date(day*86400000));
     const url = 'https://dayrill.test/';
-    await page.route(url,route=>route.fulfill({contentType:'text/html; charset=utf-8',body:fixture}));
-    const load = async () => {await page.goto(url);await settle(page)};
+    let source;
+    await page.route(url,route=>route.fulfill({contentType:'text/html; charset=utf-8',body:source}));
+    const load = async (body=fixture) => {source=body;await page.goto(url);await settle(page)};
     const press = key => page.keyboard.press(key);
     const filter = async mode => {
       await page.click('#filter');
@@ -158,8 +159,77 @@ async function test(channel) {
     const draft = await download();
     assert.deepEqual(draft.items[0],data.plan.items[0]);
     assert.equal(draft.items[7].note,'草稿t');
+
+    // 搜索定位后，鼠标主动移到另一项。再用键盘回到原任务，静止的鼠标不抢目标。
+    const focused = async selector => {
+      await settle(page);
+      assert.equal(await page.evaluate(sel=>document.activeElement.matches(sel),selector),true,'焦点应在 '+selector);
+    };
+    const tag = id=>'.tag[data-key="'+id+'"]';
+    await load();
+    await search('场地筹备');await press('Enter');await focused(tag('a'));
+    await page.hover(tag('d'));await page.waitForSelector('#hint:not([hidden])');
+    assert.match(await page.innerText('#hint'),/广告投放/);
+    await press('Control+d');await settle(page);
+    assert.equal(await page.innerText('.tag.located .title'),'广告投放 · 副本');
+    await press('Control+z');await visible('abcdef');
+    await search('场地筹备');await press('Enter');await focused(tag('a'));
+    await page.mouse.move(1,1);await page.hover(tag('d'));
+    await page.waitForSelector('#hint:not([hidden])');
+    await press('Tab');await press('Shift+Tab');await focused(tag('a'));
+    await page.setViewportSize({width:1280,height:790});await focused(tag('a'));
+    assert.equal(await page.locator(tag('d')+':hover').count(),1);
+    assert.equal(await page.isVisible('#hint'),false);
+    await press('Control+d');await settle(page);
+    assert.equal(await page.innerText('.tag.located .title'),'场地筹备 · 副本');
+    await press('Control+z');
+    assert.deepEqual((await download()).items,data.plan.items);
+
+    // 键盘打开表单、取消、提交和重绘后，按稳定标识回到原条目。
+    await load();
+    const open = async selector => {await page.focus(selector);await press('Enter')};
+    await press('Control+k');await focused('#searchInput');
+    await press('Escape');await focused('#search');
+    await open(tag('a'));await focused('#title');
+    await press('Escape');await focused(tag('a'));
+    await press('Control+k');await press('Escape');await focused(tag('a'));
+    await press('Enter');await page.fill('#note','草稿');
+    await press('Control+d');await focused('#note');
+    assert.equal(await page.isDisabled('#undo'),true);
+    await open('#edit [data-act=delete]');await focused('.formfoot [data-act=cancel]');
+    await press('Escape');await focused('#note');
+    assert.equal(await page.inputValue('#note'),'草稿');
+    await press('Control+Enter');await focused(tag('a'));
+    await press('Control+z');await focused(tag('a'));
+    await press('Control+Shift+z');await focused(tag('a'));
+    await page.focus('.period[data-key=a]');
+    await press('Control+z');await focused('.period[data-key=a]');
+    await page.focus(tag('a'));
+    await page.setViewportSize({width:1260,height:780});await focused(tag('a'));
+    for(const sel of ['#filter','#span','#range','#projectView','#help','#exportPlan']){
+      await open(sel);await focused('#pop :is(button,input,select):enabled');
+      await press('Escape');await focused(sel);
+    }
+    await open('#projectView');await open('.projectRow[data-p=p1] .solo');
+    await focused('#pop button:enabled');
+    await open('#pop [data-act=all]');await focused('#pop :is(button,input):enabled');
+    await press('Escape');await focused('#projectView');
+    await open(tag('d'));await open('#edit [data-act=delete]');
+    await open('[data-act=remove]');await focused('.colhead[data-p=p2] .name');
+    await press('Control+z');await visible('abcdef');
+    await filter('doing');await open(tag('a'));
+    await page.selectOption('#progress','已完成');await press('Control+Enter');
+    await focused('.colhead[data-p=p1] .name');
+
+    // 同一天的关联节点先进入列表，编辑后回到聚合入口。
+    const grouped=structuredClone(data);
+    grouped.plan.items[2].a=grouped.plan.items[1].a;
+    await load(html.replace(record(html),()=>JSON.stringify(grouped)));
+    await open('.point.group');await focused('#pop [data-open]');
+    await open('[data-open=c]');await focused('#title');
+    await press('Escape');await focused('.hit[data-key="b,c"]');
     assert.deepEqual(errors,[]);
-    console.log(channel,'通过搜索定位、筛选、节点标记、复制、重做、日期辅助和完整导出检查');
+    console.log(channel,'通过搜索定位、筛选、节点标记、复制目标、键盘焦点、重做、日期辅助和完整导出检查');
   } finally {
     await browser.close();
   }

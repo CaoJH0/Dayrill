@@ -249,6 +249,9 @@ button.danger:hover:not(:disabled){color:#a53212;background:#fff0e9}
 #pop p{margin:6px 0 11px}
 #pop p:last-child{margin-bottom:0}
 .helptext b{font-weight:600;color:#273e36}
+#startupPanel{width:min(448px,calc(100vw - 40px));margin:clamp(32px,16vh,160px) auto;line-height:1.75}
+#startupPanel h1{margin:8px 0 12px;font-size:23px;font-weight:600}
+#startupPanel .primary{margin-top:8px}
 #pop:has(#importFile){width:min(446px,calc(100vw - 24px))}
 #importFile{padding:5px;font-size:13px;color:var(--muted)}
 #importFile::file-selector-button{padding:5px 9px;border:0;border-radius:5px;background:var(--light);color:var(--accent);font:inherit;cursor:pointer}
@@ -419,15 +422,18 @@ function downloadBlob(blob,filename){
 
 // 文件内只更新独立的数据区。序列化时不包含临时菜单、草稿或编辑状态。
 function fileStore(report, notice) {
-  const block=document.getElementById('plan-data');
+  const blocks=document.querySelectorAll('[id="plan-data"]');
+  if(blocks.length!==1)throw Error(blocks.length?'文件中有多个排期数据块，无法确定要打开哪一份。':'文件中缺少排期数据块。');
+  const block=blocks[0];
+  if(!block.matches('script[type="application/json" i]'))throw Error('排期数据块类型不正确。');
   const start='<'+'script id="plan-data" type="application/json">', stop='</'+'script>';
   const originalText=block.textContent;
-  const file=JSON.parse(originalText);
-  if(file.format!=='VerticalGantt/1'||!file.id||!file.plan?.projects?.length) throw Error('排期数据不完整');
+  const {file,viewError}=parsePlanData(originalText);
   const id=file.id;
-  const shell='<!DOCTYPE html>\n'+document.documentElement.outerHTML;
-  let base=null, expected=originalText, target=null, revision=file.version, stamp=file.savedAt;
-  let running=false, linking=false, message='', conflict=false;
+  // 副本使用空的标准数据块，兼容旧文件中不同的属性顺序。写回仍核对原始内容。
+  const shell='<!DOCTYPE html>\n'+document.documentElement.outerHTML.replace(block.outerHTML,()=>start+stop);
+  let base=null, expected=originalText, target=null, revision=file.version??0, stamp=file.savedAt;
+  let running=false, linking=false, message='', conflict=false, unverified=null;
   // 视图随排期一起保存，单纯浏览日期不算修改。
   const content=({view,...plan})=>JSON.stringify(plan);
   let pending=file.plan, latest=content(pending), saved=latest;
@@ -438,13 +444,15 @@ function fileStore(report, notice) {
     return {raw:text.slice(a,b),replace:s=>text.slice(0,a)+s+text.slice(b)};
   };
   const json=(obj)=>JSON.stringify(obj).replace(/[&<>\u2028\u2029]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
+  // 仅视图受损时只提供创建副本的能力，保留提示界面出现前的干净模板。
+  if(viewError)return {initial:file.plan,viewError,copy};
   const changed=()=>latest!==saved;
   // 写入期间撤销，即使页面暂时回到旧内容，也要等磁盘最终写回再允许关闭。
-  const dirty=()=>running||conflict||changed();
+  const dirty=()=>running||conflict||!!unverified||changed();
   // 在线体验没有本地原文件，下载副本后再开启自动保存。
   const supported=location.protocol==='file:'&&typeof window.showOpenFilePicker==='function'&&self.isSecureContext;
   let remembered=null;
-  const status=()=>({dirty:dirty(),writing:running,linking,linked:!!target,remembered:!!remembered,supported,name,stamp,message,conflict});
+  const status=()=>({dirty:dirty(),writing:running,linking,linked:!!target,remembered:!!remembered,supported,name,stamp,message,conflict,unverified:!!unverified});
   const emit=()=>report(status());
   // 浏览器只记住文件句柄。排期仍以 HTML 为准，同名副本和另存副本不共用关联。
   const linkKey=[id,location.href.split(/[?#]/)[0]];
@@ -478,6 +486,13 @@ function fileStore(report, notice) {
     if(await h.requestPermission(arg)!=='granted')throw Error('未获得写入权限，可重试或另存副本。');
   }
   const namedLock=fn=>navigator.locks?navigator.locks.request('vertical-gantt:'+id,fn):fn();
+  // 只确认本次写入的快照。等待核对时，页面可能已继续编辑或撤销。
+  async function confirmWrite(){
+    const {text,raw,version,now,snapshot}=unverified;
+    if(await readFile(target)!==text)stale();
+    base=text;expected=raw;revision=version;stamp=now;saved=snapshot;
+    unverified=null;
+  }
   async function writeOne(){
     if(!changed()||!target||conflict)return;
     const h=target,snapshot=latest,version=revision+1,now=new Date().toISOString();
@@ -496,11 +511,12 @@ function fileStore(report, notice) {
       if(stream)try{await stream.abort()}catch{}
       throw e;
     }
-    saved=null; // 写入已提交，等回读确认磁盘内容。
-    if(await readFile(h)!==text)stale();
-    base=text; expected=raw; revision=version; stamp=now; saved=snapshot;
+    // close 成功后，原文件可能已经变更。回读失败时保留完整内容用于重试。
+    unverified={text,raw,version,now,snapshot};
+    await confirmWrite();
   }
   function explain(e){
+    if(unverified&&!conflict)return '写入已结束，暂时无法确认原文件的内容。请重试核对，或先另存副本。';
     if(e.name==='NotAllowedError'||e.name==='SecurityError')return '需要写入授权。请重新关联文件，或另存副本。';
     if(e.name==='NotFoundError')return '文件可能已移动。请重新关联，或另存副本。';
     if(e.name==='NoModificationAllowedError')return '文件正被占用，请稍后重试。';
@@ -508,7 +524,7 @@ function fileStore(report, notice) {
     return e.name==='Error'?e.message:'保存失败。页面中的修改仍在，请重试或另存副本。';
   }
   async function flush(){
-    if(!target||!changed()||running||linking||message||conflict)return;
+    if(!target||!changed()||running||linking||message||conflict||unverified)return;
     running=true;emit();
     try{while(changed()&&target&&!conflict)await namedLock(writeOne)}
     catch(e){message=explain(e);notice(message)}
@@ -520,6 +536,13 @@ function fileStore(report, notice) {
     if(!supported){notice('当前环境无法写回，请下载可编辑副本。');return}
     linking=true;message='';emit();
     try{
+      if(unverified){
+        // 只核对原句柄，防止选中同名文件。finally 中再按需写入最新排期。
+        await permission(target);
+        await namedLock(confirmWrite);
+        if(!changed())notice('已核对原文件，当前排期已保存。');
+        return;
+      }
       const auto=mode==='restore';
       if(auto){
         try{remembered=await fileLink('get')}catch{return}
@@ -554,7 +577,7 @@ function fileStore(report, notice) {
       }
       if(!auto&&!dirty())notice('已开启自动保存。下次打开会自动检查写入权限。');
     }catch(e){
-      if(e.name==='AbortError')notice(dirty()?'已取消关联，修改尚未保存。':'已取消关联。');
+      if(e.name==='AbortError'&&!unverified)notice(dirty()?'已取消关联，修改尚未保存。':'已取消关联。');
       else{message=explain(e);notice(message)}
     }finally{linking=false;emit();flush()}
   }
@@ -623,11 +646,14 @@ const minDay=day(1000,0),maxDay=day(9999,11,31);
 const valid=d=>Number.isInteger(d)&&d>=minDay&&d<=maxDay;
 const uid=()=>crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2);
 const clone=d=>structuredClone(d);
-const files=fileStore(storageStatus,notify);
+let files,toastTimer;
+try{files=fileStore(storageStatus,notify)}
+catch(e){showStartupError(e.message);return}
+if(files.viewError){showStartupError(files.viewError,true);return}
 let model=clone(files.initial), focusId='', undoStack=[], redoStack=[], today=nowDay();
 let start=model.view?.start??first(today), months=model.view?.months??3, span=model.view?.span??(shift(start,3)-start);
 delete model.view;
-let viewH,step,drag=null,active=null,hoverKey='',anchor=null,hoverTimer,toastTimer,frame=0;
+let viewH,step,drag=null,active=null,hoverKey='',anchor=null,hoverTimer,frame=0;
 let layout=[],indices=new Map(),children=new Map(),projectNames=new Map();
 // 只记录临时收起的列，以项目 ID 为准。完整排期、历史与文件中不包含这些设置。
 const projectViews=new Map();
@@ -652,7 +678,8 @@ function storageStatus(s){
   const b=$('storage');
   const busy=s.writing||s.linking, warn=!busy&&(s.dirty||s.message);
   const action=s.remembered?'恢复自动保存':s.supported?'关联原文件':'另存副本';
-  const label=s.linking?'正在关联':s.writing?'保存中…':s.conflict?'未保存 · 文件冲突':s.message?(s.dirty?'未保存 · 重试':'重新关联'):
+  const label=s.linking?(s.unverified?'正在核对…':'正在关联'):s.writing?'保存中…':s.conflict?'未保存 · 文件冲突':
+    s.unverified?'未保存 · 重试核对':s.message?(s.dirty?'未保存 · 重试':'重新关联'):
     s.linked?(s.dirty?'等待写入…':'已保存'):(s.dirty?'未保存 · ':'')+action;
   b.innerHTML=icon(warn?'warn':s.linked?'check':'save')+esc(label);
   b.classList.toggle('warn',!!warn); b.disabled=busy;
@@ -984,7 +1011,10 @@ function drawLane({p,slots,folded},width){
   return out.join('');
 }
 function render(data=model,preview=false){
-  const restoreLocation=!preview&&locatedId&&document.activeElement.matches('.hit.located');
+  const focused=document.activeElement;
+  const previous=!preview&&focused.matches('.hit,.colhead button,.expand-project')&&focusRef(focused);
+  const restoreLocation=previous&&locatedId&&focused.matches('.hit.located');
+  const intent=copyKey;
   if(frame){cancelAnimationFrame(frame);frame=0}
   hideHint();
   if(!preview)setRange();
@@ -1016,7 +1046,11 @@ function render(data=model,preview=false){
     empty='<div class="empty filtered">'+(count?'当前日期范围内没有匹配的安排':'没有符合筛选条件的安排')+'</div>';
   }else if(!preview&&!data.items.length)empty='<div class="empty"><b>单击空白处添加节点</b><span>·</span>上下拖动创建任务</div>';
   plot.innerHTML=drawAxis()+layout.map((c,i)=>drawLane(c,widths[i])).join('')+empty;
-  if(restoreLocation)highlightItem(locatedId);
+  if(previous){
+    restoreFocus(previous);
+    if(restoreLocation)highlightItem(locatedId,false);
+    copyKey=intent; // 重建按钮后恢复焦点，不算一次新的键盘操作。
+  }
   if(!pop.hidden)position(pop,anchor);
 }
 function drawSoon(){
@@ -1037,7 +1071,7 @@ function hitAnchor(el,event){
   const firstX=lane.right+6,secondX=lane.left-w-6;
   const side=firstX+w<=innerWidth-12?firstX:secondX>=12?secondX:
     r.right+w+28<=innerWidth?r.right+16:r.left-w-16;
-  return {x:side,y:y-35};
+  return {x:side,y:y-35,trigger:el};
 }
 function position(el,a){
   if(!a)return;
@@ -1056,7 +1090,7 @@ function glow(key=''){
   if(key)plot.querySelectorAll('.hit').forEach(el=>{if(el.dataset.key===key)el.classList.add('on')});
 }
 function hideHint(){
-  clearTimeout(hoverTimer);hint.hidden=true;hoverKey='';glow();hideGuide();
+  clearTimeout(hoverTimer);hint.hidden=true;hoverKey='';hoverTarget=null;glow();hideGuide();
 }
 const shortDate=d=>iso(d).slice(5).replace('-','/');
 const listRow=(o,button=false,showOwner=false)=>{
@@ -1089,10 +1123,20 @@ function showHint(el,e){
   hoverKey=key;hint.hidden=false;
   position(hint,hitAnchor(el,e));glow(key);
 }
-plot.addEventListener('pointerover',e=>{
-  if(active||drag||e.pointerType==='touch')return;
-  const el=e.target.closest('.hit');if(!el||el.dataset.key===hoverKey)return;
-  hideHint();glow(el.dataset.key);hoverTimer=setTimeout(()=>showHint(el,e),140);
+// 滚动、重绘也会触发 pointerover。只把指针的实际移动或新的聚焦当作选择。
+let copyKey='',hoverTarget=null,pointerX,pointerY;
+document.addEventListener('pointermove',e=>{
+  if(e.pointerType==='touch'||e.clientX===pointerX&&e.clientY===pointerY)return;
+  pointerX=e.clientX;pointerY=e.clientY;
+  if(active||drag||e.buttons)return;
+  const el=e.target.closest('.hit');
+  copyKey=el?.dataset.key||'';
+  if(!el||el===hoverTarget)return;
+  hideHint();hoverTarget=el;glow(copyKey);hoverTimer=setTimeout(()=>showHint(el,e),140);
+});
+document.addEventListener('focusin',e=>{
+  copyKey=e.target.closest('.hit')?.dataset.key||'';
+  if(hoverTarget)hideHint();
 });
 plot.addEventListener('pointerout',e=>{
   const hit=e.target.closest('.hit');
@@ -1100,21 +1144,47 @@ plot.addEventListener('pointerout',e=>{
 });
 const head=title=>'<div class="header"><span class="clip">'+esc(title)+'</span><button class="ico" type="button" data-act="cancel" aria-label="关闭" title="关闭，取消未提交的修改">'+icon('close')+'</button></div>';
 const action=(id,label,style='')=>'<button type="button" data-act="'+id+'" class="'+style+'">'+label+'</button>';
+// 图列会整批重绘。保留逻辑位置，以便找回原按钮、重新聚合的条目或相邻项目标题。
+function focusRef(el,key=el?.dataset.key){
+  const id=key?.split(',')[0],p=(id&&find(id)?.p)||columnOf(el);
+  return {el,id,p,index:columnIndex(p)};
+}
+function restoreFocus({el,id,p,index}){
+  if(id&&(!el?.isConnected||!el.dataset.key?.split(',').includes(id))){
+    const hits=itemHits(id);
+    const kind=el?.matches('.period')?'period':el?.matches('.point')?'point':'tag';
+    el=hits.find(hit=>hit.classList.contains(kind))||hits[0];
+  }
+  if(p&&(!el?.isConnected||!el.offsetWidth)){
+    const col=columnIndex(p);
+    el=heads.children[col<0?clamp(index,0,layout.length-1):col]?.querySelector('.name');
+  }
+  if(el?.isConnected&&el!==document.activeElement)el.focus({preventScroll:true});
+}
+const cardControls=()=>[...pop.querySelectorAll('input,button,textarea,select,summary,[tabindex="0"]')]
+  .filter(el=>el.offsetWidth&&!el.disabled&&el.tabIndex>=0);
 function showCard(markup,a,controller={}){
   hideHint();toast.hidden=true;
+  controller.origin??=focusRef(a.trigger,controller.key);
   active=controller;anchor=a;pop.innerHTML=markup;pop.hidden=false;pop.scrollTop=0;
   position(pop,anchor);
   if(active.key)glow(active.key);
   pop.setAttribute('aria-label',pop.querySelector('.header')?.textContent||'编辑');
+  queueMicrotask(()=>{
+    if(active!==controller||pop.contains(document.activeElement))return;
+    const controls=cardControls();
+    (controls.find(el=>el.getAttribute('aria-pressed')==='true')||
+      controls.find(el=>el.dataset.act!=='cancel')||controls[0])?.focus({preventScroll:true});
+  });
 }
 function closeCard(){
-  const field=active?.input;
+  const field=active?.input,origin=active?.origin;
   active=null;pop.hidden=true;pop.innerHTML='';anchor=null;hideHint();
   if(field){
     const label=field.parentElement.querySelector('.name'),focused=document.activeElement===field;
     field.remove();
     if(focused)label.focus({preventScroll:true});
-  }
+  }else if(origin)restoreFocus(origin);
 }
 // 暂时隐藏编辑器，保留原表单、校验信息和未提交标记。
 function showRemoval(name,message,buttons,act){
@@ -1311,6 +1381,7 @@ function projectPanel(){
     }});
   const list=$('projectList');
   function refresh(){
+    const current=document.activeElement;
     for(const row of list.children){
       const id=row.dataset.p,mode=projectViews.get(id),last=!mode&&projectViews.size===model.projects.length-1;
       const input=row.querySelector('input'),fold=row.querySelector('.fold-toggle');
@@ -1323,6 +1394,7 @@ function projectPanel(){
       solo.setAttribute('aria-label','单独查看'+getProject(id).name);
     }
     pop.querySelector('[data-act=all]').disabled=!projectViews.size;
+    if(pop.contains(current)&&current.disabled)pop.querySelector('[data-act=done]').focus({preventScroll:true});
   }
   list.onchange=e=>{
     changeProjectView(e.target.closest('.projectRow').dataset.p,e.target.checked?'show':'hide');
@@ -1734,51 +1806,77 @@ function parseImport(text){
   if(!/\stype\s*=\s*(["']?)application\/json\1(?=\s|>)/i.test(block[0]))throw Error('排期数据块类型不正确。');
   const body=text.slice(block.index+block[0].length),end=body.search(/<\/script\s*>/i);
   if(end<0)throw Error('排期数据块不完整。');
+  return parsePlanData(body.slice(0,end));
+}
+// 两条读取路径共用校验。只检查原记录，保留旧版省略的可选字段和原有顺序。
+function parsePlanData(raw){
   let file;
-  try{file=JSON.parse(body.slice(0,end))}catch{throw Error('排期数据无法解析，请检查文件是否完整。')}
+  try{file=JSON.parse(raw)}catch{throw Error('排期数据块无法解析，请检查文件是否完整。')}
   if(file?.format!=='VerticalGantt/1')throw Error('暂不支持这份排期的格式。');
+  if(typeof file.id!=='string'||!file.id.trim())throw Error('排期文件的标识缺失或无效。');
+  if(file.version!==undefined&&(!Number.isSafeInteger(file.version)||file.version<0))throw Error('排期文件的保存版本号无效。');
+  if(file.savedAt!=null&&(typeof file.savedAt!=='string'||!Number.isFinite(Date.parse(file.savedAt))))throw Error('排期文件的保存时间无效。');
   const plan=file.plan;
-  if(!Array.isArray(plan?.projects)||!plan.projects.length||!Array.isArray(plan.items))throw Error('项目或安排列表不完整。');
-  // 只重建已知字段。项目和条目共用唯一标识，分组使用的逗号不能出现在标识中。
-  const ids=new Set();
+  if(!Array.isArray(plan?.projects)||!plan.projects.length)throw Error('项目列表缺失或为空。');
+  if(!Array.isArray(plan.items))throw Error('安排列表缺失或格式不正确。');
+  const ids=new Map();
   function checkId(id,label){
-    if(typeof id!=='string'||!/^[\p{L}\p{N}._:-]+$/u.test(id)||ids.has(id))throw Error(label+'的标识无效或重复。');
-    ids.add(id);
+    if(typeof id!=='string'||!/^[\p{L}\p{N}._:-]+$/u.test(id))throw Error(label+'的标识缺失或无效。');
+    if(ids.has(id))throw Error(label+'的标识与'+ids.get(id)+'重复。');
+    ids.set(id,label);
   }
-  const projects=plan.projects.map((p,i)=>{
+  for(const [i,p] of plan.projects.entries()){
     const label='第 '+(i+1)+' 个项目';
     checkId(p?.id,label);
     if(typeof p.name!=='string'||!p.name.trim())throw Error(label+'缺少名称。');
-    return {id:p.id,name:p.name};
-  });
-  const projectIds=new Set(ids);
-  const items=plan.items.map((o,i)=>{
+  }
+  const projectIds=new Set(ids.keys()),byId=new Map();
+  for(const [i,o] of plan.items.entries()){
     const label='第 '+(i+1)+' 项安排';
     checkId(o?.id,label);
     const {id,p,a,b,title,status,note='',parent,follow,critical}=o;
     if(!projectIds.has(p))throw Error(label+'所属的项目不存在。');
-    if(typeof title!=='string'||!title.trim()||typeof note!=='string')throw Error(label+'的名称或备注无效。');
+    if(typeof title!=='string'||!title.trim())throw Error(label+'缺少名称。');
+    if(typeof note!=='string')throw Error(label+'的备注应为文字。');
     if(!states.includes(status))throw Error(label+'的状态无效。');
-    if(!valid(a)||task(o)&&(!valid(b)||b<a))throw Error(label+'的日期无效。');
+    if(!valid(a))throw Error(label+(task(o)?'的开始日期无效。':'的日期无效。'));
+    if(task(o)&&!valid(b))throw Error(label+'的结束日期无效。');
+    if(task(o)&&b<a)throw Error(label+'的结束日期早于开始日期。');
     if(parent!==undefined&&(task(o)||typeof parent!=='string'||!parent))throw Error(label+'的所属任务无效。');
     if(follow!==undefined&&(!parent||typeof follow!=='boolean'))throw Error(label+'的跟随设置无效。');
     if(critical!==undefined&&(task(o)||typeof critical!=='boolean'))throw Error(label+'的关键节点设置无效。');
-    return {id,p,a,b,title,status,note,parent,follow,critical};
-  });
-  const byId=new Map(items.map(o=>[o.id,o]));
-  for(const [i,o] of items.entries()){
+    byId.set(id,o);
+  }
+  for(const o of plan.items){
     if(!o.parent)continue;
     const owner=byId.get(o.parent);
-    if(!owner||!task(owner)||owner.p!==o.p)throw Error('第 '+(i+1)+' 项安排必须关联同一项目中的持续任务。');
+    if(!owner||!task(owner))throw Error(ids.get(o.id)+'找不到关联的持续任务。');
+    if(owner.p!==o.p)throw Error(ids.get(o.id)+'关联了其他项目的任务（'+ids.get(owner.id)+'）。');
   }
-  let view=null;
+  // 只有排期全部通过校验后，才允许用户单独重置视图。
+  let viewError='';
   if(plan.view!=null){
     const {start,span,months}=plan.view;
-    if(!Number.isFinite(start)||!Number.isFinite(span)||span<5||span>730||start<minDay||start>maxDay+1-span||
-       ![0,1,3,6,12].includes(months))throw Error('排期的时间视图无效。');
-    view={start,span,months};
+    if(!Number.isFinite(span)||span<5||span>730)viewError='显示天数';
+    else if(!Number.isFinite(start)||start<minDay||start>maxDay+1-span)viewError='起止日期';
+    else if(![0,1,3,6,12].includes(months))viewError='月份设置';
+    if(viewError)viewError='时间视图的'+viewError+'无效。修复副本会保留全部项目和安排，默认显示从当月开始的三个月。';
   }
-  return {projects,items,view};
+  return {file,viewError};
+}
+function downloadRepair(plan){
+  files.copy({...plan,view:null},{title:'Dayrill · 日溪 | 纵向甘特图',filename:'Dayrill-修复副本.html'});
+}
+function showStartupError(message,repair=false){
+  document.querySelector('main').hidden=true;
+  const panel=document.createElement('section');
+  panel.id='startupPanel';
+  panel.innerHTML='<div class="subhead">Dayrill · 日溪</div><h1>'+(repair?'时间视图需要修复':'无法打开排期')+'</h1>'+
+    '<p id="startupError" role="alert">'+esc(message)+'</p>'+
+    '<p class="minor">自动保存未启动，原文件未改动。'+(repair?'请下载并打开修复副本，核对后再继续编辑。':'请保留原文件，尝试打开最近一次备份。')+'</p>'+
+    (repair?'<button class="primary" id="repairConfirm">下载修复副本</button>':'');
+  document.body.append(panel);
+  if(repair)$('repairConfirm').onclick=()=>downloadRepair(files.initial);
 }
 function importPreview({projects,items}){
   const rows=new Map(projects.map(p=>[p.id,[]])),byId=new Map(items.map(o=>[o.id,o]));
@@ -1810,22 +1908,31 @@ function openImport(){
     '<input id="importFile" type="file" accept=".html,.htm,text/html" aria-label="选择旧版排期文件">'+
     '<div class="error" id="importError" role="alert"></div><div id="importPreview" class="divide" aria-live="polite" hidden></div>'+
     '<div class="formfoot"><span class="left"></span>'+action('cancel','取消')+
-    '<button type="button" class="primary" id="importConfirm" data-act="upgrade" disabled>下载新版副本</button></div>',
+    '<button type="button" class="primary" id="importConfirm" data-act="upgrade" disabled>下载新版副本</button>'+
+    '<button type="button" class="primary" id="repairConfirm" data-act="repair" hidden disabled>下载修复副本</button></div>',
     hook($('importPlan')),{act:k=>{
-      if(k!=='upgrade'||!plan)return;
-      files.copy(plan,{title:'Dayrill · 日溪 | 纵向甘特图',filename:'Dayrill-升级副本.html'});
+      if(!plan)return;
+      if(k==='repair'&&!repair.disabled)downloadRepair(plan);
+      else if(k==='upgrade'&&!confirm.disabled)files.copy(plan,{title:'Dayrill · 日溪 | 纵向甘特图',filename:'Dayrill-升级副本.html'});
+      else return;
       closeCard();
     }});
   const input=$('importFile'),preview=$('importPreview'),error=$('importError'),confirm=$('importConfirm');
+  const repair=$('repairConfirm');
   input.onchange=async()=>{
-    plan=null;confirm.disabled=true;error.textContent='';preview.hidden=true;preview.replaceChildren();
+    plan=null;confirm.disabled=true;confirm.hidden=false;repair.hidden=repair.disabled=true;
+    error.textContent='';preview.hidden=true;preview.replaceChildren();
     const file=input.files[0];if(!file)return;
     try{
       const text=await file.text();
       if(!input.isConnected||file!==input.files[0])return;
       const data=parseImport(text);
-      preview.innerHTML=importPreview(data);preview.hidden=false;
-      plan=data;confirm.disabled=false;
+      plan=data.file.plan;
+      if(data.viewError){
+        error.textContent=data.viewError;confirm.hidden=true;repair.hidden=repair.disabled=false;
+        return;
+      }
+      preview.innerHTML=importPreview(plan);preview.hidden=false;confirm.disabled=false;
     }catch(e){
       if(input.isConnected&&file===input.files[0])error.textContent=e.name==='Error'?e.message:'读取文件失败，请重新选择。';
     }
@@ -1838,26 +1945,27 @@ function storagePanel(){
   if(!s.supported){files.copy(exported());return}
   if(!s.linked&&!s.conflict&&!s.message){files.connect(s.remembered?'resume':'pick');return}
   const last=s.stamp?new Date(s.stamp).toLocaleString('zh-CN',{hour12:false}):'尚无写入记录';
-  const status=s.conflict?'磁盘文件已变更':s.message?'未能写回原文件':s.dirty?'修改尚未写回':'原文件已关联';
+  const status=s.conflict?'磁盘文件已变更':s.unverified?'写入结果待核对':s.message?'未能写回原文件':s.dirty?'修改尚未写回':'原文件已关联';
   const msg=s.message||(s.remembered?'此浏览器已记住原文件。下次打开时，若写入权限仍有效，会自动恢复保存。解除关联会停止自动保存，文件内容不变。':
     '本次修改会自动写回原文件。浏览器未能记住关联，下次打开请重新选择文件。');
-  const extra=s.message&&(s.linked||s.remembered)?action('retry','重试','primary'):
+  const extra=s.message&&(s.linked||s.remembered)?action('retry',s.unverified?'重试核对':'重试','primary'):
     s.linked&&!s.dirty?action('disconnect','解除关联','mini'):'';
   showCard(head(status)+'<p class="meta">'+esc(s.name)+'</p><p class="'+(s.message?'warntext':'helptext')+'">'+esc(msg)+'</p>'+
-    '<p class="minor">文件上次保存　'+esc(last)+'</p><div class="formfoot">'+
+    '<p class="minor">上次确认保存　'+esc(last)+'</p><div class="formfoot">'+
     action('copy','另存副本',s.conflict?'primary':'mini left')+
-    (s.conflict?'':extra+action('relink','重新关联'))+'</div>',hook($('storage')),{act:k=>{
+    (s.conflict?'':extra+(s.unverified?'':action('relink','重新关联')))+'</div>',hook($('storage')),{act:k=>{
       closeCard();
       if(k==='copy')files.copy(exported());
       else if(k==='disconnect')files.disconnect();
       else files.connect(k==='retry'?'resume':'pick');
     }});
+  pop.querySelector('[data-act=retry]')?.focus({preventScroll:true});
 }
 function help(){
   showCard(head('操作说明')+'<div class="helptext">'+
-    '<p><b>新建与编辑</b>　单击空白处添加节点，上下拖动创建持续任务。单击编辑，点击卡片外部提交，Esc 取消。Ctrl + Z 撤销，Ctrl + Shift + Z 重做。</p>'+
+    '<p><b>新建与编辑</b>　单击空白处添加节点，上下拖动创建持续任务。单击条目或按回车编辑，点击卡片外部提交，Esc 取消。用键盘提交或取消后，焦点回到原条目或项目标题。Ctrl + Z 撤销，Ctrl + Shift + Z 重做。</p>'+
     '<p><b>搜索与筛选</b>　按 Ctrl + K 搜索名称和备注，用上下键选择，回车定位。点击筛选条件旁的 × 恢复原视图。勾选「关键节点」后，节点以菱形显示。</p>'+
-    '<p><b>复制任务</b>　悬停或用键盘聚焦任务后按 Ctrl + D。也可在任务卡片点「复制」，把正在编辑的内容和全部关联节点复制到新任务，原任务保持不变。</p>'+
+    '<p><b>复制任务</b>　Ctrl + D 复制最近用鼠标指向或用键盘聚焦的任务。在卡片中点「复制」可带上刚填的内容和全部关联节点，原任务保持不变。</p>'+
     '<p><b>密集排期</b>　名称旁的「+数字」表示此处还有其他安排。单击可逐项查看、编辑或放大这一段。任务线与节点仍按原日期显示。</p>'+
     '<p><b>关联节点</b>　打开任务，选择“添加节点”。关闭“跟随任务移动”可固定日期。超出任务范围时，细虚线会保留关联。单击数字可逐项编辑。</p>'+
     '<p><b>调整日期</b>　拖动任务名或粗线平移，拖动线的两端改变工期。拖动圆点改期。只有整体平移会带动跟随节点。未完成的持续任务从到期次日开始显示逾期天数。</p>'+
@@ -1866,10 +1974,10 @@ function help(){
     '<p><b>对照项目</b>　点「＋ 项目」右侧的分栏图标，勾选要对照的项目。也可以在「⋯」中折叠、隐藏或单独查看。点击窄列展开，点击底部「恢复全部项目」还原。</p>'+
     '<p><b>浏览</b>　悬停查看日期，周末有浅色底纹。滚轮浏览，Ctrl + 滚轮缩放。单击左上角日期跳转，按 T 返回今天。</p>'+
     '<p><b>适应全部排期</b>　点顶部时间跨度后选择此项，可展开全部项目并清除筛选。跨度较长时，用分段栏切换或直接选择日期区间。</p>'+
-    '<p><b>升级旧排期</b>　点底部「导入」选择旧版 HTML，核对项目和安排后下载新版副本。当前排期和原文件保持不变。</p>'+
+    '<p><b>升级旧排期</b>　点底部「导入」选择旧版 HTML，核对项目和安排后下载新版副本。若仅时间视图损坏，可点「下载修复副本」恢复默认视图。当前排期和原文件保持不变。</p>'+
     '<p><b>分享</b>　点「导出」预览当前视图或自选日期范围，点击预览可放大。图片和 PDF 只包含展开项目中符合筛选的安排，省略备注。「另存副本」会保留全部项目、安排和备注。</p>'+
     '<p class="divide"><b>保存</b>　'+(files.status().supported?
-      '首次点击“关联原文件”，选中当前 HTML 并允许写入。下次用同一浏览器打开原文件时会尝试自动关联。若显示“恢复自动保存”，点击并允许写入，有“每次访问都允许”选项时可选它。看到“已保存”后再关闭，未授权时请另存副本。':
+      '首次点击「关联原文件」，选中当前 HTML 并允许写入。下次用同一浏览器打开时会尝试自动关联。若显示「恢复自动保存」，点击并允许写入。若提示「重试核对」，请保持页面打开，点保存状态再点「重试核对」。看到「已保存」后再关闭。无法核对或有冲突时，请先另存副本。':
       '修改只保留在当前页面。刷新或关闭前请点击“另存副本”，下载带排期的 HTML 文件。用桌面版 Chrome 或 Edge 打开副本后，可以关联该文件并开启自动保存。')+'</p></div>',hook($('help')));
 }
 // 筛选只影响视图，不进入撤销历史或排期文件。
@@ -1922,20 +2030,24 @@ function showNearest(items){
   const nearest=items.reduce((a,b)=>distance(a)<=distance(b)?a:b);
   goTo(clamp(Math.floor(center),nearest.a,nearest.b??nearest.a),false);
 }
-function highlight(els,id=''){
+function highlight(els,id='',reveal=true){
   clearTimeout(highlightTimer);
   locatedId=id;
   document.querySelectorAll('.located').forEach(el=>el.classList.remove('located'));
   for(const el of els)el.classList.add('located');
   highlightTimer=setTimeout(()=>{locatedId='';els.forEach(el=>el.classList.remove('located'))},2000);
   const target=els.find(el=>el.classList.contains('tag'))||els[0];
-  if(target){seeElement(target);target.focus({preventScroll:true})}
+  if(reveal&&target){seeElement(target);target.focus({preventScroll:true})}
 }
-function highlightItem(id){
+function itemHits(id){
   const hits=[...plot.querySelectorAll('.hit')].filter(el=>el.dataset.key.split(',').includes(id));
   const exact=hits.filter(el=>el.dataset.key===id);
-  if(hits.length)highlight(exact.length?exact:hits,id);
-  return exact.length;
+  return exact.length?exact:hits;
+}
+function highlightItem(id,reveal=true){
+  const hits=itemHits(id);
+  if(hits.length)highlight(hits,id,reveal);
+  return hits[0]?.dataset.key===id;
 }
 function revealItem(id){
   const o=find(id);if(!o)return;
@@ -1954,11 +2066,11 @@ function revealProject(id){
   showNearest(items.filter(matchesFilter));
   render();seeProject(id);highlight([heads.children[columnIndex(id)].querySelector('.name')]);
 }
-function openSearch(){
+function openSearch(origin=$('search')){
   showCard(head('搜索排期')+
     '<input id="searchInput" role="combobox" aria-label="搜索排期" aria-controls="searchResults" aria-autocomplete="list" aria-expanded="false" placeholder="项目名、任务名、节点名或备注" autocomplete="off">'+
     '<div id="searchStatus" class="minor" role="status">搜索全部排期，不受当前筛选限制。</div>'+
-    '<div id="searchResults" role="listbox" aria-label="搜索结果" hidden></div>',hook($('search')));
+    '<div id="searchResults" role="listbox" aria-label="搜索结果" hidden></div>',hook($('search')),{origin:focusRef(origin)});
   const input=$('searchInput'),list=$('searchResults'),status=$('searchStatus');
   const names=new Map(model.projects.map(p=>[p.id,p.name]));
   const entries=[...model.projects,...[...model.items].sort((a,b)=>a.a-b.a)];
@@ -2173,7 +2285,7 @@ function pick(e){
   const el=e.target.closest('.hit'),lane=e.target.closest('.lane');
   if(!lane||lane.classList.contains('folded'))return;
   const top=plot.getBoundingClientRect().top,key=el?.dataset.key||'';
-  const place=el?(hoverKey===key&&!hint.hidden?{x:hint.offsetLeft,y:hint.offsetTop}:hitAnchor(el,e)):
+  const place=el?(hoverKey===key&&!hint.hidden?{x:hint.offsetLeft,y:hint.offsetTop,trigger:el}:hitAnchor(el,e)):
     {x:e.clientX+18+(e.clientX>innerWidth-380?-388:0),y:e.clientY-38};
   drag={pointer:e.pointerId,p:lane.dataset.p,key,id:key&&!key.includes(',')?key:'',edge:e.target.dataset.edge||'',
     x:e.clientX,y:e.clientY,top,from:dayAt(e.clientY-top),place,started:false};
@@ -2348,8 +2460,8 @@ document.addEventListener('keydown',e=>{
   const ctrl=e.ctrlKey||e.metaKey,key=e.key.toLowerCase();
   const editing=e.target.matches('input,textarea,select,[contenteditable=true]');
   if(!editing&&!drag&&ctrl&&!e.shiftKey&&!e.altKey&&key==='d'){
-    const hit=e.target.closest('.hit')||plot.querySelector('.hit:hover');
-    const id=active?.key||(!active&&hit?.dataset.key),item=id&&find(id);
+    const selected=copyKey&&(e.target.closest('.hit')?.dataset.key===copyKey||plot.querySelector('.hit:hover')?.dataset.key===copyKey);
+    const id=active?active.key:selected&&copyKey,item=id&&find(id);
     if(item&&task(item)&&!active?.removal){
       e.preventDefault();if(!e.repeat)duplicateTask(id);
     }
@@ -2360,7 +2472,7 @@ document.addEventListener('keydown',e=>{
       e.preventDefault();if(!active.removal)pop.querySelector('form').requestSubmit();
     }
     if(e.key==='Tab'){
-      const buttons=[...pop.querySelectorAll('input,button,textarea,select')].filter(b=>b.offsetWidth&&!b.disabled);
+      const buttons=cardControls();
       const first=buttons[0],last=buttons.at(-1);
       if(!pop.contains(document.activeElement)||e.shiftKey&&document.activeElement===first||!e.shiftKey&&document.activeElement===last){
         e.preventDefault();(e.shiftKey?last:first)?.focus();
@@ -2370,7 +2482,7 @@ document.addEventListener('keydown',e=>{
   }
   if(drag||editing||e.altKey)return;
   if(ctrl&&key==='z'){e.preventDefault();e.shiftKey?redo():undo()}
-  else if(ctrl&&!e.shiftKey&&key==='k'){e.preventDefault();openSearch()}
+  else if(ctrl&&!e.shiftKey&&key==='k'){e.preventDefault();openSearch(e.target===document.body?$('search'):e.target)}
   else if(!ctrl&&!e.shiftKey&&key==='t'){e.preventDefault();$('today').click()}
 });
 function focusProject(id){
@@ -2386,8 +2498,8 @@ function focusProject(id){
 }
 // 只更新列的强调样式，悬停时不重建节点、提示卡或输入框。
 const columnOf=el=>el?.closest('.colhead,.lane')?.dataset.p||'';
-board.addEventListener('pointerover',e=>{
-  if(e.pointerType!=='touch')focusProject(columnOf(e.target));
+board.addEventListener('pointermove',e=>{
+  if(!active&&e.pointerType!=='touch')focusProject(columnOf(e.target));
 });
 board.addEventListener('pointerleave',()=>focusProject(''));
 board.addEventListener('focusin',e=>{
@@ -2427,7 +2539,7 @@ heads.addEventListener('keydown',e=>{
 });
 $('range').onclick=jump;$('prev').onclick=()=>movePage(-1);$('next').onclick=()=>movePage(1);
 $('today').onclick=()=>{today=nowDay();if(filterMode==='week')setFilter('week');else goTo(today)};
-$('search').onclick=openSearch;
+$('search').onclick=()=>openSearch();
 $('filter').onclick=filterMenu;
 $('clearFilter').onclick=()=>setFilter('');
 $('redo').onclick=redo;

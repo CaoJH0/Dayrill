@@ -1,5 +1,5 @@
 // 需要 Node.js、Playwright 和桌面浏览器。运行 node tests/v1.1.cjs [chrome|msedge]
-// 只使用虚构排期和内存文件，不会调用系统选取器或写入本地 HTML。
+// 只使用虚构排期、内存文件和浏览器临时下载，不会调用系统选取器或写回原文件。
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const {pathToFileURL} = require('node:url');
@@ -169,8 +169,9 @@ async function test(channel) {
     assert.deepEqual(await dates(),original);
     assert.equal(await guarded(page),false);
     await checkPendingWrite(ctx);
+    await checkReadback(ctx);
     assert.deepEqual(errors,[]);
-    console.log(channel,'通过列宽与排序、密集排期、草稿保护、拖动、撤销、异步保存检查');
+    console.log(channel,'通过列宽与排序、密集排期、草稿保护、拖动、撤销、异步保存与写后核对检查');
   } finally {
     await browser.close();
   }
@@ -211,6 +212,98 @@ async function checkPendingWrite(ctx) {
   await page.click('#storage');
   await page.click('[data-act=disconnect]');
   await page.waitForFunction(()=>document.querySelector('#storage').textContent==='关联原文件');
+}
+
+// close 已提交，随后回读失败。记录真实写入次数，避免只靠界面提示判断重试成功。
+async function checkReadback(ctx) {
+  const page = await ctx.newPage();
+  await page.addInitScript(source=>{
+    window.disk=source;
+    window.writes=window.picks=window.failReads=0;
+    const handle={
+      name:'index.html',
+      queryPermission:async()=>'granted',
+      getFile:async()=>{
+        if(window.failReads>0){window.failReads--;throw new DOMException('暂时无法读取','NotReadableError')}
+        return new Blob([window.disk]);
+      },
+      createWritable:async()=>({
+        async write(text){this.text=text},
+        async close(){
+          window.disk=this.text;
+          if(++window.writes===1)window.failReads=1;
+        }
+      })
+    };
+    window.showOpenFilePicker=async()=>{window.picks++;return [handle]};
+  },html);
+  const status = () => page.innerText('#storage');
+  const retry = async () => {
+    await page.click('#storage');
+    assert.ok(await page.isVisible('[data-act=copy]'));
+    assert.ok(await page.isHidden('[data-act=relink]'));
+    assert.ok(await page.isVisible('[data-act=retry]:focus'));
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('#storage:enabled');
+  };
+  async function rename(name) {
+    await page.locator('.name').first().dblclick();
+    await page.fill('.editname',name);
+    await page.press('.editname','Enter');
+  }
+  for(const mode of ['same','edit','undo','external']){
+    await page.goto(pathToFileURL(entry).href);
+    await page.click('#storage');
+    await page.waitForFunction(()=>document.getElementById('storage').textContent==='已保存');
+    await rename('写入 A');
+    await page.waitForFunction(()=>document.getElementById('storage').textContent.includes('重试'));
+    assert.match(await status(),/未保存.*重试核对/);
+    assert.equal(await guarded(page),true);
+    const initial=await page.evaluate(()=>window.disk);
+    assert.equal(JSON.parse(record(initial)).plan.projects[0].name,'写入 A');
+    if(mode==='edit')await rename('写入 B');
+    if(mode==='undo')await page.keyboard.press('Control+z');
+    if(mode==='external'){
+      await rename('页面保留的 B');
+      await page.evaluate(()=>window.disk+='<!-- 外部修改 -->');
+    }
+    if(mode==='same'){
+      await page.evaluate(()=>window.failReads=1);
+      await retry();
+      assert.match(await status(),/重试/);
+      assert.equal(await guarded(page),true);
+    }
+    assert.equal(await guarded(page),true);
+    assert.equal(await page.evaluate(()=>window.writes),1);
+    await retry();
+    const {disk,writes,picks}=await page.evaluate(()=>({disk:window.disk,writes:window.writes,picks:window.picks}));
+    assert.equal(picks,1,'核对同一文件，无须重新选择');
+    if(mode==='external'){
+      assert.match(await status(),/文件冲突/);
+      assert.equal(disk,initial+'<!-- 外部修改 -->');
+      assert.equal(writes,1);
+      assert.equal(await guarded(page),true);
+      await page.click('#storage');
+      assert.ok(await page.isVisible('[data-act=copy]'));
+      assert.ok(await page.isHidden('[data-act=retry]'));
+      const [download]=await Promise.all([page.waitForEvent('download'),page.click('[data-act=copy]')]);
+      const copy=JSON.parse(record(fs.readFileSync(await download.path(),'utf8')));
+      await download.delete();
+      assert.equal(copy.plan.projects[0].name,'页面保留的 B');
+      assert.notEqual(copy.id,JSON.parse(raw).id);
+      assert.equal(await page.evaluate(()=>window.disk),disk);
+      assert.equal(await guarded(page),true);
+      continue;
+    }
+    assert.equal(await status(),'已保存',mode);
+    assert.equal(await guarded(page),false);
+    const data=JSON.parse(record(disk));
+    assert.equal(data.plan.projects[0].name,mode==='edit'?'写入 B':mode==='undo'?'项目一':'写入 A');
+    assert.equal(writes,mode==='same'?1:2);
+    assert.equal(data.version,writes);
+    if(mode==='same')assert.equal(disk,initial);
+  }
+  await page.close();
 }
 
 (async()=>{

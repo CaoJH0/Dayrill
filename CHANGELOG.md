@@ -2,6 +2,15 @@
 
 [项目首页](./README.md) · [使用指南](./docs/guide.md) · [GitHub Releases](https://github.com/CaoJH0/Dayrill/releases)
 
+## 未发布
+
+### v1.5　保存与编辑可靠性
+
+- 写入后暂时读不到文件时，点「重试核对」即可检查原文件。已写入的内容不会重复写，后续编辑或撤销会继续保存。发现外部修改时停止写回，可另存副本。
+- 直接打开和导入排期时都会检查日期、项目、标识和节点关联。仅时间视图损坏时，可下载保留全部安排的修复副本。
+- `Ctrl + D` 跟随最近一次鼠标指向或键盘聚焦的任务，修复搜索后可能复制错任务的问题。
+- 用键盘打开卡片即可操作。取消或提交后，焦点回到原条目。条目已删除或被筛掉时，可从项目标题继续操作。
+
 ## v1.4　旧排期升级与分享
 
 2026-12-27（UTC）发布 · [版本说明](https://github.com/CaoJH0/Dayrill/releases/tag/v1.4) · [下载空白 HTML](https://github.com/CaoJH0/Dayrill/releases/download/v1.4/Dayrill-v1.4.html)
