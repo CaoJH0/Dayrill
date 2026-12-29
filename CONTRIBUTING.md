@@ -45,9 +45,28 @@ node tests/v1.2.cjs
 node tests/v1.3.cjs
 node tests/v1.4-import.cjs
 node tests/v1.4-export.cjs
+node tests/v1.6-search.cjs
+node tests/v1.6.cjs
 ```
 
 命令末尾加 `chrome` 或 `msedge` 可只测一个浏览器，例如 `node tests/v1.4-import.cjs chrome`。测试使用虚构数据，在离线浏览器中运行。自动写入测试模拟文件选择器，真实授权、关闭重开和外部冲突还需按[验收清单](./docs/acceptance.md)检查。
+
+### 大排期性能复测
+
+单独运行 `node tests/v1.6-perf.cjs`，可在末尾指定 `chrome` 或 `msedge`。脚本分别生成 200、2,000、5,000 条安排，输出搜索和拖动的中位数、第 95 百分位数及最慢样本，还会测量 80 次编辑前后的 JavaScript 堆占用。测量时避免同时运行其他浏览器测试。
+
+默认测工作区。要在同一台机器上对照历史版本，可在 PowerShell 中指定已有的 Git 标签或提交。脚本直接读取对应版本的 `index.html`，无需切换分支。
+
+```powershell
+$env:DAYRILL_REF = 'v1.4'
+node tests/v1.6-perf.cjs
+$env:DAYRILL_REF = 'dea55f4'
+node tests/v1.6-perf.cjs
+Remove-Item Env:DAYRILL_REF
+node tests/v1.6-perf.cjs
+```
+
+采样条件和目标见[开发规划](./docs/roadmap.md)。各机器运行时间有差异，脚本会检查命中数、工期和备注，性能是否达标请对照同机结果判断。
 
 ## 发布检查
 

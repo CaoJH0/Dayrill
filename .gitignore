@@ -19,4 +19,7 @@
 !/tests/v1.2.cjs
 !/tests/v1.3.cjs
 !/tests/v1.4-import.cjs
+!/tests/v1.6.cjs
+!/tests/v1.6-perf.cjs
+!/tests/v1.6-search.cjs
 !/tests/v1.4-export.cjs

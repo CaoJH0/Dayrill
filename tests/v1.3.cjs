@@ -142,6 +142,54 @@ async function test(channel) {
     await load([]);await fit();await clean();
     assert.equal(await p.isVisible('.empty'),true);
 
+    // 普通改期只替换被拖动的一列。固定节点在工期外，不能随着工期线平移。
+    await p.setViewportSize({width:1280,height:810});
+    await load();
+    const keepColumn = () => p.evaluate(()=>{
+      window.kept=[document.querySelector('.grid'),document.querySelector('.lane[data-p=p4]'),
+        document.querySelector('.tag[data-key=other]')];
+    });
+    const sameColumn = () => p.evaluate(()=>window.kept.every(el=>el.isConnected));
+    async function moveDays(n,selector='.tag[data-key=main]'){
+      const bar=await p.locator(selector).boundingBox();
+      const unit=await p.locator('#plot').evaluate(el=>(el.clientHeight-24)/7);
+      const x=bar.x+bar.width/2,y=bar.y+bar.height/2;
+      await p.mouse.move(x,y);await p.mouse.down();
+      await p.mouse.move(x,y+n*unit);
+    }
+    const fixedLabel = () => p.getAttribute('.point[data-key=fixed]','aria-label');
+    const fixedBefore=await fixedLabel();
+    await keepColumn();await moveDays(1);
+    assert.ok(await sameColumn(),'普通拖动应保留日期轴和其他列');
+    assert.equal(await fixedLabel(),fixedBefore);
+    await columns('12345');
+    await press('Escape');await p.mouse.up();await clean();
+    assert.ok(await sameColumn());
+    await moveDays(1);await p.mouse.up();
+    assert.ok(await sameColumn(),'列宽不变时松手不应重建其他列');
+    assert.deepEqual((await download()).items,[{...task,a:task.a+1,b:task.b+1},{...node,a:node.a+1},fixed,other]);
+    await press('Control+z');await clean();
+    for(const [sel,delta,expected] of [
+      ['.period[data-key=main] [data-edge=a]',1,[{...task,a:task.a+1},node,fixed,other]],
+      ['.period[data-key=main] [data-edge=b]',1,[{...task,b:task.b+1},node,fixed,other]],
+      ['.point[data-key=fixed]',-1,[task,node,{...fixed,a:fixed.a-1},other]]
+    ]){
+      await keepColumn();await moveDays(delta,sel);await p.mouse.up();
+      assert.ok(await sameColumn(),sel);
+      assert.deepEqual((await download()).items,expected);
+      await press('Control+z');await clean();
+    }
+    // 产生并行任务时需要重新分配列宽，检查相邻列与标题保持对齐。
+    await load([...items,{...other,id:'next',p:'p1',a:start+5,b:start+6}]);
+    await p.setViewportSize({width:800,height:810});await settle(p);
+    const width=async()=> (await p.locator('.lane[data-p=p1]').boundingBox()).width;
+    const narrow=await width();
+    await keepColumn();await moveDays(1);await p.mouse.up();await settle(p);
+    assert.ok(await width()>narrow);
+    assert.equal(await sameColumn(),false);
+    await columns('12345');
+    await press('Control+z');await columns('12345');assert.equal(await width(),narrow);
+
     // 指针停在边缘后不再发送移动事件，等待日期范围跨过一整屏。
     await p.setViewportSize({width:1280,height:810});
     await load();
@@ -163,7 +211,8 @@ async function test(channel) {
     await press('Escape');await p.mouse.up();
     assert.equal(await range(),original);
     await clean();
-    await dragEdge(true);
+    await keepColumn();await dragEdge(true);
+    assert.equal(await sameColumn(),false);
     await p.mouse.up();
     const destination = await range();
     const moved = (await download()).items;

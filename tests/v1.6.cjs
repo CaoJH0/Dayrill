@@ -1,0 +1,176 @@
+// node tests/v1.6.cjs [chrome|msedge]。虚构排期，离线检查 80 步历史和分段定位。
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const {chromium} = require('playwright');
+const html = fs.readFileSync(require.resolve('../index.html'),'utf8');
+const raw = html.match(/<script id="plan-data" type="application\/json">(.*?)<\/script>/)[1];
+const start = Date.UTC(2027,2,1)/86400000;
+const iso = day=>new Date(day*86400000).toISOString().slice(0,10);
+const task = (id,p,offset)=>({id,p,title:'舞台 '+id,status:'进行中',a:start+offset,b:start+offset+3,note:'原备注'});
+const open = (p,id)=>p.press('.period[data-key="'+id+'"]','Enter');
+async function move(p,id,day,project){
+  await open(p,id);
+  if(project)await p.selectOption('#owner',project);
+  await p.fill('#from',iso(day));
+  await p.fill('#to',iso(day+3));
+  await p.keyboard.press('Control+Enter');
+}
+async function remove(p,id){
+  await open(p,id);
+  await p.press('[data-act=delete]','Enter');
+  await p.press('[data-act=remove]','Enter');
+}
+
+// 从「另存副本」生成的本地 Blob 读取快照，每一步都检查完整数据，无须落盘。
+const snapshot = p=>p.evaluate(async()=>{
+  let url;
+  function capture(e){
+    if(e.target.matches('a[download]')){e.preventDefault();url=e.target.href}
+  }
+  document.addEventListener('click',capture);
+  document.getElementById('download').click();
+  document.removeEventListener('click',capture);
+  const text=await (await fetch(url)).text();
+  URL.revokeObjectURL(url);
+  return {
+    plan:JSON.parse(text.match(/<script id="plan-data" type="application\/json">(.*?)<\/script>/)[1]).plan,
+    dirty:document.getElementById('storage').textContent.includes('未保存'),
+    guarded:!window.dispatchEvent(new Event('beforeunload',{cancelable:true})),
+    undo:!document.getElementById('undo').disabled,
+    redo:!document.getElementById('redo').disabled
+  };
+});
+
+async function history(p,load){
+  const node={id:'lamp',p:'p1',title:'试灯',status:'未开始',a:start+3,parent:'stage',follow:true,note:'跟随任务'};
+  const fixed={...node,id:'key',title:'领钥匙',a:start,follow:false,critical:true,note:'日期固定'};
+  const expected=await load([task('stage','p1',2),node,fixed,task('backup','p1',10)]);
+  const plans=[];
+  async function check(state){
+    const step=plans.length;
+    state??=await snapshot(p);
+    assert.deepEqual(state,{plan:expected,dirty:step>0,guarded:step>0,undo:step>0,redo:false},'编辑后第 '+step+' 步');
+    plans.push(state.plan);
+  }
+  await check();
+  let previous='backup';
+  for(let i=0;i<20;i++){
+    // 每轮平移原任务、复制任务及两个节点、调整列顺序，再删掉上一轮的副本。
+    const [stage,lamp,key]=expected.items;
+    stage.a++;stage.b++;lamp.a++;
+    // 换项目时两个节点都应转移，固定节点的日期仍然不变。
+    if(i%5===0)stage.p=lamp.p=key.p=stage.p==='p1'?'p3':'p1';
+    await move(p,stage.id,stage.a,stage.p);await check();
+    await p.press('.period[data-key=stage]','Control+d');
+    const copy=await snapshot(p);
+    const items=copy.plan.items;
+    assert.equal(new Set(items.map(o=>o.id)).size,items.length);
+    const [next,n,f]=items.slice(-3);
+    assert.match(next.title,/^舞台 stage · 副本/);
+    expected.items.push({...stage,id:next.id,title:next.title},{...lamp,id:n.id,parent:next.id},{...key,id:f.id,parent:next.id});
+    await check(copy);
+    await p.press('.colhead[data-p=p2] .name',i%2?'Alt+ArrowLeft':'Alt+ArrowRight');
+    const cols=expected.projects;
+    [cols[1],cols[2]]=[cols[2],cols[1]];
+    await check();
+    await remove(p,previous);
+    expected.items=expected.items.filter(o=>o.id!==previous&&o.parent!==previous);
+    previous=next.id;
+    await check();
+  }
+  assert.equal(plans.length,81);
+  // 原样提交不应挤掉第一个可撤销的操作。
+  await open(p,'stage');await p.keyboard.press('Control+Enter');
+  for(const undo of [true,false]){
+    for(let n=1;n<=80;n++){
+      await p.keyboard.press(undo?'Control+z':'Control+Shift+z');
+      const i=undo?80-n:n;
+      assert.deepEqual(await snapshot(p),{plan:plans[i],dirty:i>0,guarded:i>0,undo:i>0,redo:i<80},
+        (undo?'撤销':'重做')+'第 '+n+' 次');
+    }
+  }
+}
+
+async function segments(p,load){
+  await p.setViewportSize({width:430,height:760});
+  await load([task('first','p1',0),task('middle','p5',800),task('last','p2',2300)]);
+  await p.click('#span');await p.click('[data-act=fit]');await p.click('#segmentNext');
+  const position=()=>p.evaluate(()=>({
+    index:document.getElementById('segmentPicker')?.value,
+    dates:document.getElementById('range').title,
+    left:document.getElementById('scroller').scrollLeft
+  }));
+  async function visible(id,index,count){
+    assert.equal((await position()).index,String(index));
+    assert.equal(await p.locator('#segmentPicker option').count(),count);
+    const tag=await p.locator('.tag[data-key="'+id+'"]').boundingBox();
+    const ruler=await p.locator('#ruler').boundingBox(),box=await p.locator('#scroller').boundingBox();
+    assert.ok(tag&&tag.x>=ruler.x+ruler.width-1&&tag.x+tag.width<=box.x+box.width+1,id+' 应在可视范围');
+  }
+  await visible('middle',2,3);
+  const second=await position();
+  assert.ok(second.left>0);
+  for(const [selector,value] of [['#note','新增备注'],['#title','第二场搭建'],['#progress','已完成']]){
+    await open(p,'middle');
+    if(selector==='#progress')await p.selectOption(selector,value);
+    else await p.fill(selector,value);
+    await p.keyboard.press('Control+Enter');
+    assert.deepEqual(await position(),second,selector);
+  }
+  await p.press('.colhead[data-p=p5] .name','Enter');
+  await p.fill('.editname','巡演');await p.keyboard.press('Enter');
+  assert.deepEqual(await position(),second);
+  await p.keyboard.press('Control+z');assert.deepEqual(await position(),second);
+  await p.keyboard.press('Control+Shift+z');assert.deepEqual(await position(),second);
+  const {plan}=await snapshot(p);
+  assert.equal(plan.projects[4].name,'巡演');
+  assert.deepEqual(plan.items[1],{...task('middle','p5',800),title:'第二场搭建',status:'已完成',note:'新增备注'});
+
+  // 原第一段更近。删空第二段后不能按旧段号跳到原第三段。
+  await remove(p,'middle');await visible('first',1,2);
+  await p.keyboard.press('Control+z');await visible('middle',2,3);
+  // 并入现有分段时，应定位第五列刚改期的任务，即使第二列也有任务。
+  await move(p,'middle',start+2301);await visible('middle',2,2);
+  await p.keyboard.press('Control+z');await visible('middle',2,3);
+  await move(p,'middle',start+2900);await visible('middle',3,3);
+  assert.equal((await snapshot(p)).plan.items[1].a,start+2900);
+  await p.keyboard.press('Control+z');await visible('middle',2,3);
+  assert.deepEqual((await snapshot(p)).plan,plan);
+  await p.keyboard.press('Control+Shift+z');await visible('middle',3,3);
+
+  // 删至仅一段时应收起导航。撤销后回到刚删除的条目所在段。
+  await remove(p,'middle');await visible('last',2,2);
+  await remove(p,'last');
+  assert.ok(await p.isHidden('#segments'));
+  assert.ok(await p.isVisible('.tag[data-key=first]'));
+  await p.keyboard.press('Control+z');await visible('last',2,2);
+  await p.keyboard.press('Control+z');await visible('middle',3,3);
+}
+
+async function test(channel){
+  const browser=await chromium.launch({channel,headless:true});
+  try{
+    const p=await browser.newPage({offline:true,viewport:{width:1440,height:900}});
+    p.setDefaultTimeout(5000);
+    const errors=[],url='https://dayrill.test/';
+    p.on('pageerror',e=>errors.push(e.message));
+    let source;
+    await p.route(url,r=>r.fulfill({contentType:'text/html;charset=utf-8',body:source}));
+    async function load(items){
+      const data=JSON.parse(raw);
+      data.plan.items=items;
+      data.plan.view={start,span:30,months:0};
+      source=html.replace(raw,()=>JSON.stringify(data));
+      await p.goto(url);
+      await p.waitForSelector('.lane');
+      return data.plan;
+    }
+    await history(p,load);
+    await segments(p,load);
+    assert.deepEqual(errors,[]);
+    console.log(channel,'通过 80 步混合编辑、完整撤销重做、保存状态、分段保持与重新定位检查');
+  }finally{await browser.close()}
+}
+(async()=>{
+  for(const channel of process.argv.length>2?process.argv.slice(2):['chrome','msedge'])await test(channel);
+})().catch(error=>{console.error(error);process.exitCode=1});
