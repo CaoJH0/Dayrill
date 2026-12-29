@@ -286,13 +286,31 @@ button.danger:hover:not(:disabled){color:#a53212;background:#fff0e9}
 #shareDates{font-size:13px;color:var(--muted);flex-wrap:nowrap}
 #shareDates input{width:145px;padding:5px 7px;color:var(--ink)}
 #shareDates input:disabled{background:#f7f9f8;color:var(--muted)}
-#shareScope{margin:8px 0 10px}
+#shareProjects{margin:10px 0;border-block:1px solid var(--edge);font-size:13px}
+#shareProjects summary{display:flex;align-items:center;gap:10px;padding:8px 0;cursor:pointer;list-style:none;color:var(--accent)}
+#shareProjects summary::-webkit-details-marker{display:none}
+#shareProjects summary b{font-weight:600;white-space:nowrap}
+#shareProjects summary b:after{content:"";display:inline-block;border:solid currentColor;border-width:0 1.6px 1.6px 0;padding:3px;transform:translateY(-3px) rotate(45deg);margin-left:9px}
+#shareProjects[open] summary b:after{transform:translateY(1px) rotate(225deg)}
+#shareProjects summary:focus-visible{outline:2px solid var(--bar);outline-offset:1px}
+#shareScope{font-variant-numeric:tabular-nums;color:var(--muted)}
+#shareSelect{display:flex;gap:5px;align-items:center;margin-bottom:4px}
+#shareSelect button[aria-pressed=true]{background:#e9f2ee}
+#shareList{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));gap:1px 14px;max-height:clamp(108px,21dvh,155px);overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;padding-bottom:6px}
+#shareList label{display:grid;grid-template-columns:16px 1fr auto;align-items:center;gap:8px;cursor:pointer;border-radius:5px;padding:6px;min-width:0}
+#shareList label:hover,#shareList label:focus-within{background:var(--light)}
+#shareList label:has(:focus-visible){outline:2px solid var(--bar);outline-offset:-2px}
+#shareList small{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+#shareList label.empty-col{color:var(--muted)}
+#sharePanel{--share-space:277px}
+#sharePanel:has(#shareProjects[open]){--share-space:470px}
 #sharePaper{background:#edf1ef;border:1px solid var(--edge);border-radius:8px;padding:12px;display:grid;grid-template-columns:100%;place-items:center}
-#shareCanvas{display:block;width:min(100%,max(360px,calc((100dvh - 258px)*1.414)));box-shadow:0 1px 6px #19362c1c;cursor:zoom-in}
+#shareCanvas,#sharePaper:has(.error:not(:empty)):before{width:min(100%,max(360px,calc((100dvh - var(--share-space))*1.414)))}
+#shareCanvas{display:block;box-shadow:0 1px 6px #19362c1c;cursor:zoom-in}
 #sharePaper.zoomed{display:block;overflow:auto;max-height:max(220px,calc(100dvh - 234px))}
 #sharePaper.zoomed canvas{width:1190px;cursor:zoom-out}
 #sharePaper .error{grid-area:1/1;text-align:center;padding:0 12px}
-#sharePaper:has(.error:not(:empty)):before{content:"";grid-area:1/1;width:min(100%,max(360px,calc((100dvh - 258px)*1.414)));aspect-ratio:1190/842}
+#sharePaper:has(.error:not(:empty)):before{content:"";grid-area:1/1;aspect-ratio:1190/842}
 .shareFoot{margin-top:13px}
 #sharePages{gap:2px;flex-wrap:nowrap;font-variant-numeric:tabular-nums;font-size:13px}
 #sharePages svg{transform:rotate(-90deg)}
@@ -331,6 +349,9 @@ button.danger:hover:not(:disabled){color:#a53212;background:#fff0e9}
  footer,.fileActions{gap:5px}
  .fileActions svg{display:none}
  #pop:has(#sharePanel){padding:12px}
+ #shareProjects{margin:7px 0}
+ #shareProjects summary{flex-wrap:wrap;gap:2px 12px}
+ #shareList{max-height:116px}
  #sharePages{width:100%;justify-content:center}
  .shareFoot{gap:6px;margin-top:6px}
  .shareFoot .row button{font-size:13px;padding:7px 9px}
@@ -1534,27 +1555,63 @@ function editProject(p,a){
   $('projectTitle').focus();$('projectTitle').select();
 }
 
-// 分享只使用已展开、符合筛选的安排。按日期分段，再按纸面宽度分组，空列也保留项目名。
+const shareWidth=1008,shareHeight=664,shareLimit=120;
+const shareFont=(size,weight)=>weight+' '+size+'px "Segoe UI","Noto Sans SC","Microsoft YaHei","PingFang SC",sans-serif';
+const shareIndent=col=>32+col.tracks*15;
+const shareRight=o=>o.status==='已完成'?31:10;
+
+// 先确定导出范围，再编号和建立关联。排版只接收勾选范围内的名称，不读备注或全局任务表。
 function shareSheets(projects,items,from,to){
-  const capacity=24,limit=120,pages=[],columns=projects.map(p=>({name:p.name,days:new Map(),tasks:[]}));
-  const tooMany=()=>{throw Error('超过 '+limit+' 页，请缩短日期范围或减少展开的项目。')};
+  const capacity=24,pages=[],owners=new Map(),ctx=document.createElement('canvas').getContext('2d');
+  if(!ctx)throw Error('绘制预览失败，请关闭其他占用内存的页面后重试。');
+  function append(page){
+    if(pages.length>=shareLimit)throw Error('超过 '+shareLimit+' 页，请缩短日期范围或减少勾选的项目。');
+    pages.push(page);
+  }
+  const columns=projects.map((p,i)=>({name:p.name,code:'P'+pad(i+1),days:new Map(),tasks:[]}));
   const starts=items.map(o=>o.a).sort((a,b)=>a-b);
   const byProject=new Map(projects.map((p,i)=>[p.id,columns[i]]));
-  for(const o of items){
-    const {days,tasks}=byProject.get(o.p);
+  let nodes=0;
+  for(const {id,a,b,title,status} of items)if(b!=null)
+    owners.set(id,{a,b,title,status,code:'T'+pad(owners.size+1),nodeCount:0,nodePages:new Set()});
+  for(const {id,p,a,title,status,parent,follow,critical} of items){
+    const {days,tasks}=byProject.get(p),owner=owners.get(parent);
+    const o=owners.get(id)||{a,title,status,owner,follow,critical,code:'N'+pad(++nodes)};
+    if(owner)owner.nodeCount++;
     if(task(o))tasks.push(o);
     if(!days.has(o.a))days.set(o.a,[]);
     days.get(o.a).push(o);
   }
-  function add(rows,cols){
-    cols=cols.flatMap(c=>shareColumns(c.name,c.labels));
-    // 尽量均分各页项目，例如六列分为两组三列。
-    const size=Math.ceil(cols.length/Math.ceil(cols.length/5));
-    for(let i=0;i<cols.length;i+=size){
-      const group=cols.slice(i,i+size);
-      if(!group.some(c=>c.labels.some(cell=>cell.length)))continue;
-      if(pages.length>=limit)tooMany();
-      pages.push({rows:rows.map(({d,lines})=>({d,lines})),cols:group});
+  function add(rows){
+    const cols=columns.flatMap((project,j)=>shareColumns(project,rows.map(row=>row.cells[j])));
+    const first=rows[0].d,last=rows.at(-1).d;
+    const twoLines=shareHeight/rows.reduce((sum,row)=>sum+row.lines,0)>=44;
+    // 用实际字体估算所需列宽。先允许换行，再减少列数，并尽量均分各页。
+    for(const col of cols){
+      ctx.font=shareFont(18,600);
+      let widest=(col.part?65:29)+ctx.measureText(col.project.name).width/2+9;
+      for(const cell of col.labels)for(const {o,remote} of cell){
+        ctx.font=shareFont(16,task(o)?600:400);
+        const continued=o.a<first,repeat=continued&&first>from||o.b>last&&last<to;
+        const key=repeat||remote?(o.owner||o).code+'  ':'';
+        const ref=remote?(task(o)?'   节点见第 120 页':'   固定 · 任务见第 120 页'):'';
+        const label=key+(continued?'续 · ':'')+o.title+ref;
+        const w=ctx.measureText(label).width;
+        widest=Math.max(widest,shareIndent(col)+shareRight(o)+(twoLines?w/2+9:w));
+      }
+      col.minWidth=widest;
+    }
+    for(const group of shareGroups(cols)){
+      // 手选空列即使单独成组也要印出一次，后续日期段继续跳过整页空白。
+      if(!group.some(c=>c.labels.some(cell=>cell.length)||!c.project.days.size&&!c.project.printed))continue;
+      append({rows:rows.map(({d,lines})=>({d,lines})),cols:group,twoLines});
+      for(const col of group){
+        col.project.printed=true;
+        for(const cell of col.labels)for(const {o,linked} of cell){
+          if(task(o)){o.first??=pages.length;o.last=pages.length}
+          else if(o.owner&&!linked)o.owner.nodePages.add(pages.length);
+        }
+      }
     }
   }
   for(let a=from;a<=to;){
@@ -1580,23 +1637,43 @@ function shareSheets(projects,items,from,to){
       // 同一天的安排多到单页放不下时，按该日实际内容续页。
       for(let i=0;i<used;i+=capacity){
         const cells=rows[0].cells.map(cell=>cell.slice(i,i+capacity));
-        add([{d:a,lines:Math.min(used-i,capacity)}],columns.map((c,j)=>({name:c.name,labels:[cells[j]]})));
+        add([{d:a,lines:Math.min(used-i,capacity),cells}]);
       }
     }else{
-      add(rows,columns.map((c,j)=>({name:c.name,labels:rows.map(row=>row.cells[j])})));
+      add(rows);
     }
     a=b+1;
   }
+  formatSheets(ctx,pages,append);
   return pages;
 }
 
+// 只为长名称所在的页减列。按原顺序试排每页 1 到 5 列，页数相同时优先均分。
+function shareGroups(cols){
+  const best=[];
+  best[cols.length]={count:0,cost:0};
+  for(let i=cols.length-1;i>=0;i--){
+    let widest=0;
+    for(let n=1;n<=5&&i+n<=cols.length;n++){
+      widest=Math.max(widest,cols[i+n-1].minWidth);
+      if(n>1&&widest*n>shareWidth)break;
+      const tail=best[i+n],count=1+tail.count,cost=n*n+tail.cost;
+      if(!best[i]||count<best[i].count||count===best[i].count&&cost<=best[i].cost)
+        best[i]={count,cost,n};
+    }
+  }
+  const groups=[];
+  for(let i=0;i<cols.length;i+=best[i].n)groups.push(cols.slice(i,i+best[i].n));
+  return groups;
+}
+
 // 与主图一样，任务与关联节点共用轨道。重叠工期过多时拆列，给文字留足宽度。
-function shareColumns(name,labels){
+function shareColumns(project,labels){
   const entries=labels.flat(),groups=new Map();
-  for(const o of entries)if(task(o))groups.set(o.id,{a:o.a,b:o.b});
+  for(const o of entries)if(task(o))groups.set(o,{a:o.a,b:o.b,nodes:0});
   for(const o of entries){
-    const group=groups.get(o.parent);
-    if(group){group.a=Math.min(group.a,o.a);group.b=Math.max(group.b,o.a)}
+    const group=groups.get(o.owner);
+    if(group){group.nodes++;group.a=Math.min(group.a,o.a);group.b=Math.max(group.b,o.a)}
   }
   const ends=[];
   for(const g of [...groups.values()].sort((a,b)=>a.a-b.a)){
@@ -1605,19 +1682,101 @@ function shareColumns(name,labels){
   }
   const count=Math.max(1,Math.ceil(ends.length/5));
   const cols=Array.from({length:count},(_,i)=>({
-    name,part:count>1?(i+1)+'/'+count:'',tracks:clamp(ends.length-i*5,0,5),labels:labels.map(()=>[])
+    project,part:count>1?(i+1)+'/'+count:'',tracks:clamp(ends.length-i*5,0,5),labels:labels.map(()=>[])
   }));
   labels.forEach((row,i)=>row.forEach(o=>{
-    const group=groups.get(o.parent||o.id),slot=group?.slot??0;
-    cols[Math.floor(slot/5)].labels[i].push({o,slot:slot%5,linked:!!group});
+    const group=groups.get(o.owner||o),slot=group?.slot??0;
+    // 同一天也可能拆成多页。所属任务和节点不在同一组时给页码留宽度。
+    const remote=task(o)?group.nodes<o.nodeCount:!!o.owner&&!group;
+    cols[Math.floor(slot/5)].labels[i].push({o,slot:slot%5,linked:!!group,remote});
   }));
   return cols;
 }
 
+// 页码确定后再写互引。图上容不下的名称在末尾按编号列全，索引和正页共用页数上限。
+function formatSheets(ctx,pages,append){
+  const names=new Map(),charts=pages.length;
+  const fits=(text,width)=>ctx.measureText(text).width<=width;
+  function wrap(text,width,limit){
+    if(fits(text,width))return [text];
+    const chars=Array.from(text),lines=[];
+    for(let start=0;start<chars.length;){
+      if(lines.length===limit)return null;
+      let lo=start,hi=Math.min(chars.length,start+256);
+      while(lo<hi){
+        const mid=Math.ceil((lo+hi)/2);
+        if(fits(chars.slice(start,mid).join(''),width))lo=mid;else hi=mid-1;
+      }
+      if(lo===start)return null;
+      lines.push(chars.slice(start,lo).join(''));start=lo;
+    }
+    // 两行名称尽量在中间的分隔符处换行，避免把场地名或编号拆开。
+    if(limit===2&&lines.length===2){
+      const breaks=Array.from(text.matchAll(/[ ·、，／/—-]+/g),m=>m.index+m[0].length);
+      const mid=text.length/2;
+      for(const at of breaks.sort((a,b)=>Math.abs(a-mid)-Math.abs(b-mid))){
+        if(Math.abs(at-mid)>mid*.5)break;
+        const pair=[text.slice(0,at),text.slice(at)];
+        if(pair.every(line=>fits(line,width)))return pair;
+      }
+    }
+    return lines;
+  }
+  function indexed(page,code,title,ref,width,prefix=''){
+    names.set(code,title+ref);
+    page.indexStart=charts+1;
+    const chars=Array.from(title),key=code+'  '+prefix;
+    for(let n=Math.min(36,chars.length-1);n>0;n--){
+      const tail=Math.min(8,Math.ceil(n/2));
+      const label=key+chars.slice(0,n-tail).join('')+'…'+chars.slice(-tail).join('')+ref;
+      if(fits(label,width))return [label];
+    }
+    if(fits(key+title,width))return [key+title];
+    return [fits(key+'…',width)?key+'…':code];
+  }
+  for(const page of pages){
+    const width=shareWidth/page.cols.length;
+    for(const col of page.cols){
+      const {code,name}=col.project,space=width-(col.part?65:29);
+      ctx.font=shareFont(18,600);
+      col.heading=wrap(name,space,2)||indexed(page,code,name,'',space);
+      for(const cell of col.labels)for(const entry of cell){
+        const {o,linked}=entry,available=width-shareIndent(col)-shareRight(o);
+        const prefix=o.a<page.rows[0].d?'续 · ':'';
+        let ref='',key='';
+        if(task(o)){
+          if(o.nodePages.size)ref='   节点见第 '+[...o.nodePages].join('、')+' 页';
+          if(ref||o.first!==o.last)key=o.code+'  ';
+        }else if(o.owner&&!linked){
+          ref='   '+(o.follow===false?'固定 · ':'')+o.owner.code+'  任务见第 '+o.owner.first+' 页';
+        }
+        ctx.font=shareFont(16,task(o)?600:400);
+        const title=key+prefix+o.title;
+        entry.lines=wrap(title+ref,available,page.twoLines?2:1);
+        if(!entry.lines)entry.lines=indexed(page,o.code,o.title,ref,available,prefix);
+        else if(entry.lines.length===2&&ref&&fits(title,available)&&fits(ref,available))
+          entry.lines=[title,ref.trim()];
+      }
+    }
+  }
+  ctx.font=shareFont(17,400);
+  const capacity=25;
+  let entries;
+  for(const [code,title] of names){
+    const lines=wrap(title,shareWidth-24,capacity*shareLimit);
+    if(!lines)throw Error('名称过长，请缩短后再导出。');
+    if(!entries||entries.length+lines.length>capacity)append({entries:entries=[]});
+    for(const [i,line] of lines.entries()){
+      if(entries.length===capacity)append({entries:entries=[]});
+      entries.push({code:!i||!entries.length?code:'',line});
+    }
+  }
+}
+
 // 预览、PNG 和 PDF 共用同一张 A4 横向版式。画布只绘制分享范围内的字段。
 function drawSheet(canvas,pages,index,filter){
-  const {rows,cols}=pages[index],a=rows[0].d,b=rows.at(-1).d;
-  const W=1190,H=842,L=34,R=W-L,left=148,top=122,bottom=786,width=(R-left)/cols.length;
+  const {rows,cols,entries,indexStart}=pages[index];
+  const W=1190,H=842,L=34,R=W-L,left=R-shareWidth,top=122,bottom=top+shareHeight;
   const green='#195c4f',ink='#152e29',muted='#586e67',edge='#dce6e1',orange='#c85124';
   canvas.width=W*2;canvas.height=H*2;
   const ctx=canvas.getContext('2d');
@@ -1626,17 +1785,8 @@ function drawSheet(canvas,pages,index,filter){
   function rect(x,y,w,h,color){
     ctx.fillStyle=color;ctx.fillRect(x,y,w,h);
   }
-  function text(str,x,y,size,color=ink,weight=400,space=Infinity){
-    ctx.font=weight+' '+size+'px "Segoe UI","Noto Sans SC","Microsoft YaHei","PingFang SC",sans-serif';
-    if(ctx.measureText(str).width>space){
-      const chars=Array.from(str);
-      let lo=0,hi=chars.length;
-      while(lo<hi){
-        const mid=Math.ceil((lo+hi)/2);
-        if(ctx.measureText(chars.slice(0,mid).join('')+'…').width<=space)lo=mid;else hi=mid-1;
-      }
-      str=chars.slice(0,lo).join('')+'…';
-    }
+  function text(str,x,y,size,color=ink,weight=400){
+    ctx.font=shareFont(size,weight);
     ctx.fillStyle=color;ctx.fillText(str,x,y);
   }
   function bar(x,y,h,color){
@@ -1652,6 +1802,29 @@ function drawSheet(canvas,pages,index,filter){
     ctx.restore();
   }
   rect(0,0,W,H,'white');
+  rect(L,76,R-L,top-76,'#e9f2ee');
+  bar(L+3,808,14,green);bar(L+12,803,18,'#579480');dot(L+21,815);
+  text('Dayrill  ·  日溪',L+38,814,15,green,600);
+  if(indexStart)text('完整名称见第 '+indexStart+' 页'+(indexStart<pages.length?'至第 '+pages.length+' 页':''),700,814,14,green,600);
+  ctx.textAlign='right';
+  text('第 '+(index+1)+' 页    /    共 '+pages.length+' 页',R,814,14,muted,550);
+  ctx.textAlign='left';
+  if(entries){
+    text('名称索引',L,42,27,ink,650);
+    text('P  项目      T  持续任务      N  节点',183,43,16,muted);
+    text('编号',L+13,99,16,green,600);
+    text('完整名称与跨页关联',left+10,99,16,green,600);
+    entries.forEach(({code,line},i)=>{
+      const y=top+i*26;
+      if(code){
+        rect(L,y,R-L,1,edge);
+        text(code,L+13,y+14,16,green,600);
+      }
+      text(line,left+10,y+14,17);
+    });
+    return canvas;
+  }
+  const a=rows[0].d,b=rows.at(-1).d,width=shareWidth/cols.length;
   text('项目排期',L,42,27,ink,650);
   rect(162,30,1,24,'#b6c8bf');
   text(iso(a)+(a===b?'':'  —  '+iso(b)),183,43,21,green,600);
@@ -1660,7 +1833,6 @@ function drawSheet(canvas,pages,index,filter){
   dot(866,43);text('独立节点',880,43,14,muted);
   dot(969,43,true);text('关联节点',983,43,14,muted);
   dot(1072,43,false,true);text('关键节点',1086,43,14,muted);
-  rect(L,76,R-L,top-76,'#e9f2ee');
   text('日期',L+13,99,16,green,600);
   const unit=(bottom-top)/rows.reduce((n,r)=>n+r.lines,0);
   let y=top;
@@ -1674,14 +1846,14 @@ function drawSheet(canvas,pages,index,filter){
     return {top:y-h,mid,end:y};
   });
   rect(L,bottom,R-L,1,edge);
-  cols.forEach(({name,part,tracks,labels},j)=>{
-    const x=left+j*width,tx=x+32+tracks*15;
+  cols.forEach((col,j)=>{
+    const {heading,part,labels}=col,x=left+j*width,tx=x+shareIndent(col);
     rect(x,76,1,bottom-76,edge);
-    text(name,x+15,99,18,green,600,width-(part?65:29));
+    heading.forEach((line,i)=>text(line,x+15,99+(i-(heading.length-1)/2)*20,18,green,600));
     if(part)text(part,x+width-43,99,13,muted);
     const track=slot=>x+17+slot*15;
     const centers=labels.map((entries,i)=>{
-      const band=bands[i],gap=Math.min(34,(band.end-band.top)/entries.length);
+      const band=bands[i],gap=Math.min(entries.some(e=>e.lines.length>1)?48:34,(band.end-band.top)/entries.length);
       return entries.map((_,k)=>band.mid+(k-(entries.length-1)/2)*gap);
     });
     // 先画完整工期与固定节点的虚线，再覆盖节点，避免线穿过圆心。
@@ -1690,26 +1862,21 @@ function drawSheet(canvas,pages,index,filter){
       const x0=track(slot),y0=bands[i].top+(o.a<a?0:4),y1=bands[Math.min(b,o.b)-a].end-(o.b>b?0:4);
       bar(x0,y0,y1-y0,o.status==='已完成'?'#92aca2':'#347566');
       labels.forEach((nodes,n)=>nodes.forEach(({o:node},m)=>{
-        if(node.parent!==o.id||node.a>=o.a&&node.a<=o.b)return;
+        if(node.owner!==o||node.a>=o.a&&node.a<=o.b)return;
         ctx.strokeStyle='#789488';ctx.setLineDash([4,3]);ctx.lineWidth=1.5;
         ctx.beginPath();ctx.moveTo(x0,node.a<o.a?y0:y1);ctx.lineTo(x0,centers[n][m]);ctx.stroke();ctx.setLineDash([]);
       }));
     }));
-    labels.forEach((entries,i)=>entries.forEach(({o,slot,linked},k)=>{
+    labels.forEach((entries,i)=>entries.forEach(({o,slot,linked,lines},k)=>{
       const cy=centers[i][k],cx=linked?track(slot):tx-15,done=o.status==='已完成';
       if(linked)rect(cx,cy-.5,tx-cx-6,1,'#93afa4');
       if(task(o))rect(cx-3,cy-2,6,4,green);
-      else dot(cx,cy,!!o.parent,o.critical);
-      const label=(o.a<a?'续 · ':'')+o.title;
-      text(label,tx,cy,16,done?muted:o.parent?'#3b5d52':ink,task(o)?600:400,x+width-tx-(done?31:10));
+      else dot(cx,cy,!!o.owner,o.critical);
+      lines.forEach((line,n)=>text(line,tx,cy+(n-(lines.length-1)/2)*19,16,done?muted:o.owner?'#3b5d52':ink,task(o)?600:400));
       if(done)text('✓',x+width-23,cy,15,green,600);
     }));
   });
-  bar(L+3,808,14,green);bar(L+12,803,18,'#579480');dot(L+21,815);
-  text('Dayrill  ·  日溪',L+38,814,15,green,600);
   text('✓  已完成'+(filter?'     /     筛选 · '+filter:''),224,814,13,muted);
-  ctx.textAlign='right';
-  text('第 '+(index+1)+' 页    /    共 '+pages.length+' 页',R,814,14,muted,550);
   return canvas;
 }
 
@@ -1718,11 +1885,13 @@ function openShare(){
   const projects=model.projects.filter(p=>expanded(p.id));
   const selected=model.items.filter(o=>expanded(o.p)&&matchesFilter(o));
   const filter=filterMode?filters[filterMode][0]:'';
-  let custom=false,pages=[],index=0,filename='',busy=false;
+  let custom=false,pages=[],index=0,filename='',busy=false,manual=false;
   showCard('<div id="sharePanel">'+head('导出排期')+
     '<div class="shareTools"><div class="switch">'+action('current','当前视图')+action('custom','指定日期')+'</div>'+
     '<div id="shareDates">'+dateInput('shareStart',first)+'至'+dateInput('shareEnd',last)+'</div></div>'+
-    '<div id="shareScope" class="minor" aria-live="polite"></div>'+
+    '<details id="shareProjects"><summary><b>选择项目</b><span id="shareScope" aria-live="polite"></span></summary>'+
+    '<div id="shareSelect">'+action('matched','按匹配选择','mini')+action('all','全选','mini')+action('none','清空','mini')+'</div>'+
+    '<div id="shareList">'+projects.map(p=>'<label><input type="checkbox" value="'+esc(p.id)+'"><span>'+esc(p.name)+'</span><small></small></label>').join('')+'</div></details>'+
     '<div id="sharePaper"><canvas id="shareCanvas" tabindex="0" role="button"></canvas>'+
     '<div class="error" id="shareError" role="alert"></div></div>'+
     '<div class="shareFoot"><div id="sharePages">'+
@@ -1736,12 +1905,17 @@ function openShare(){
         if(k==='current'){from.value=iso(first);to.value=iso(last)}
         custom=k==='custom';refresh();
         if(custom)from.focus();
+      }else if(k==='matched'||k==='all'||k==='none'){
+        manual=k!=='matched';
+        if(manual)checks.forEach(input=>input.checked=k==='all');
+        refresh();
       }else if(k==='back'||k==='forward'){
         index+=k==='forward'?1:-1;preview();
       }else if(k==='png'||k==='pdf')save(k);
     }});
   const panel=$('sharePanel'),paper=$('sharePaper'),canvas=$('shareCanvas'),count=$('shareCount');
   const from=$('shareStart'),to=$('shareEnd'),png=$('sharePng'),pdf=$('sharePdf');
+  const checks=[...$('shareList').querySelectorAll('input')];
   const button=k=>panel.querySelector('[data-act="'+k+'"]');
   from.setAttribute('aria-label','开始日期');to.setAttribute('aria-label','结束日期');
   function controls(){
@@ -1750,10 +1924,13 @@ function openShare(){
       b.classList.toggle('current',on);b.setAttribute('aria-pressed',on);b.disabled=busy;
     }
     from.disabled=to.disabled=busy||!custom;
+    for(const el of panel.querySelectorAll('#shareSelect button,#shareList input'))el.disabled=busy;
+    button('matched').setAttribute('aria-pressed',String(!manual));
     button('back').disabled=busy||!index;
     button('forward').disabled=busy||index>=pages.length-1;
     png.disabled=pdf.disabled=busy||!pages.length;
     png.textContent=pages.length>1?'本页 PNG':'下载 PNG';
+    png.title=pages.length>1?'PNG 只包含本页。需要跨页内容或名称索引时，请下载全部 PDF。':'下载当前排期图片';
     pdf.textContent=pages.length>1?'全部 PDF':'下载 PDF';
     count.textContent=pages.length?(index+1)+' / '+pages.length+' 页':'暂无预览';
   }
@@ -1778,16 +1955,28 @@ function openShare(){
   function refresh(){
     index=0;pages=[];zoomPaper(false);
     const a=parse(from.value),b=parse(to.value);
-    const items=selected.filter(o=>o.a<=b&&(o.b??o.a)>=a&&(custom||task(o)||inView(o.a)));
-    $('shareScope').textContent='已展开 '+projects.length+' 个项目 · '+(filter?filter+' · ':'')+items.length+' 项安排 · 不含备注 · 跳过空白页';
+    const matching=valid(a)&&valid(b)&&a<=b?selected.filter(o=>o.a<=b&&(o.b??o.a)>=a&&(custom||task(o)||inView(o.a))):[];
+    const totals=new Map(),chosen=new Set();
+    for(const o of matching)totals.set(o.p,(totals.get(o.p)||0)+1);
+    // 首次及自动模式随日期更新。手选后仅刷新数量，避免重新勾回已排除的项目。
+    for(const input of checks){
+      const n=totals.get(input.value)||0;
+      if(!manual)input.checked=n>0;
+      if(input.checked)chosen.add(input.value);
+      input.parentElement.classList.toggle('empty-col',!n);
+      input.parentElement.lastElementChild.textContent=n?n+' 项':'空列';
+    }
+    const items=matching.filter(o=>chosen.has(o.p));
+    $('shareScope').textContent='已选 '+chosen.size+' 个项目 · '+items.length+' 项安排 · '+(filter?filter+' · ':'')+'不含备注';
     const error=$('shareError');
     error.textContent='';
     if(!valid(a)||!valid(b))error.textContent='请填写有效的起止日期。';
     else if(b<a)error.textContent='结束日期不能早于开始日期。';
+    else if(!chosen.size&&matching.length)error.textContent='请选择项目，再预览或下载。';
     else if(!items.length)error.textContent='此范围内没有可导出的安排，请调整日期或筛选条件。';
     else{
       filename='Dayrill-'+iso(a)+(a===b?'':'_'+iso(b));
-      try{pages=shareSheets(projects,items,a,b)}catch(e){error.textContent=e.message}
+      try{pages=shareSheets(projects.filter(p=>chosen.has(p.id)),items,a,b)}catch(e){error.textContent=e.message}
     }
     preview();
   }
@@ -1812,6 +2001,7 @@ function openShare(){
     }finally{busy=false;controls()}
   }
   from.oninput=to.oninput=refresh;
+  $('shareList').onchange=()=>{manual=true;refresh()};
   canvas.onclick=()=>zoomPaper(!paper.classList.contains('zoomed'));
   canvas.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();canvas.click()}};
   refresh();button('current').focus({preventScroll:true});
@@ -2030,7 +2220,7 @@ function help(){
     '<p><b>浏览</b>　悬停查看日期，周末有浅色底纹。滚轮浏览，Ctrl + 滚轮缩放。单击左上角日期跳转，按 T 返回今天。</p>'+
     '<p><b>适应全部排期</b>　点顶部时间跨度后选择此项，可展开全部项目并清除筛选。跨度较长时用分段栏切换。改名、改备注或状态时保留当前段，改期后定位到新日期。</p>'+
     '<p><b>升级旧排期</b>　点底部「导入」选择旧版 HTML，核对项目和安排后下载新版副本。若仅时间视图损坏，可点「下载修复副本」恢复默认视图。当前排期和原文件保持不变。</p>'+
-    '<p><b>分享</b>　点「导出」预览当前视图或自选日期范围，点击预览可放大。图片和 PDF 只包含展开项目中符合筛选的安排，省略备注。「另存副本」会保留全部项目、安排和备注。</p>'+
+    '<p><b>分享</b>　点「导出」选择日期，在「选择项目」里核对项目名和数量。默认跳过空列，可手动勾回。点击预览可放大。跨页任务按编号查找，特别长的名称见末页索引。图片和 PDF 省略备注。「另存副本」保留全部项目、安排和备注。</p>'+
     '<p class="divide"><b>保存</b>　'+(files.status().supported?
       '首次点击「关联原文件」，选中当前 HTML 并允许写入。下次用同一浏览器打开时会尝试自动关联。若显示「恢复自动保存」，点击并允许写入。若提示「重试核对」，请保持页面打开，点保存状态再点「重试核对」。看到「已保存」后再关闭。无法核对或有冲突时，请先另存副本。':
       '修改只保留在当前页面。刷新或关闭前请点击“另存副本”，下载带排期的 HTML 文件。用桌面版 Chrome 或 Edge 打开副本后，可以关联该文件并开启自动保存。')+'</p></div>',hook($('help')));
