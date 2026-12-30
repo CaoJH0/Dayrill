@@ -41,6 +41,31 @@ const snapshot = p=>p.evaluate(async()=>{
   };
 });
 
+async function preview(p,load){
+  const stage={id:'stage',p:'p1',title:'搭台',status:'进行中',a:start,b:start+4};
+  const lamp={id:'lamp',p:'p1',title:'彩排',status:'已完成',a:start+2,parent:'stage',critical:false};
+  const key={...lamp,id:'key',title:'交付钥匙',a:start+1,follow:false,status:'未开始'};
+  await load([stage,lamp,key]);
+  const initial=await snapshot(p);
+  const press=k=>p.keyboard.press(k),submit=()=>press('Control+Enter');
+  // 只是临时切换所属任务，回到原任务后仍应保留该节点的固定日期。
+  await p.press('.point[data-key=key]','Enter');
+  await p.selectOption('#association','');await p.selectOption('#association','stage');
+  assert.equal(await p.isChecked('#follow'),false);
+  await submit();assert.deepEqual(await snapshot(p),initial);
+  // 旧排期缺省的备注、跟随设置和显式 false 应保持原样，查看后仍可重做。
+  await open(p,'stage');await p.fill('#title','搭台准备');await submit();
+  assert.deepEqual((await snapshot(p)).plan.items,[{...stage,title:'搭台准备'},lamp,key]);
+  await press('Control+z');
+  const reverted={...initial,redo:true};
+  await p.press('.point[data-key=lamp]','Enter');
+  await p.selectOption('#progress','进行中');await p.selectOption('#progress','已完成');await submit();
+  await open(p,'stage');await submit();
+  assert.deepEqual(await snapshot(p),reverted);
+  await press('Control+Shift+z');assert.equal((await snapshot(p)).plan.items[0].title,'搭台准备');
+  await press('Control+z');
+}
+
 async function history(p,load){
   const node={id:'lamp',p:'p1',title:'试灯',status:'未开始',a:start+3,parent:'stage',follow:true,note:'跟随任务'};
   const fixed={...node,id:'key',title:'领钥匙',a:start,follow:false,critical:true,note:'日期固定'};
@@ -165,10 +190,11 @@ async function test(channel){
       await p.waitForSelector('.lane');
       return data.plan;
     }
+    await preview(p,load);
     await history(p,load);
     await segments(p,load);
     assert.deepEqual(errors,[]);
-    console.log(channel,'通过 80 步混合编辑、完整撤销重做、保存状态、分段保持与重新定位检查');
+    console.log(channel,'通过旧字段保留、80 步混合编辑、完整撤销重做、保存状态、分段保持与重新定位检查');
   }finally{await browser.close()}
 }
 (async()=>{

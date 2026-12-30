@@ -258,6 +258,8 @@ button.danger:hover:not(:disabled){color:#a53212;background:#fff0e9}
 #importSummary{font-weight:550;color:var(--ink)}
 #importProjects{margin-top:8px;max-height:clamp(100px,100dvh - 330px,330px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
 #importProjects summary{cursor:pointer;color:var(--accent);font-weight:550;padding:6px 0;border-top:1px solid var(--edge)}
+#importProjects .pager{position:sticky;top:0;display:flex;align-items:center;justify-content:space-between;background:var(--light);border-radius:6px;padding:3px;margin-bottom:5px;font-size:12px;font-variant-numeric:tabular-nums}
+#importProjects .pager button{padding:5px 7px}
 #importProjects article{padding:3px 0 8px 15px}
 #importProjects .memo{white-space:pre-wrap;color:var(--ink)}
 #pop:has(#searchInput){width:min(396px,calc(100vw - 24px))}
@@ -1339,6 +1341,8 @@ function editItem(source,place,fresh){
   }};
   showCard(markup,place,controller);
   $('note').value=source.note||'';
+  // 控件会规范化换行。未改动的字段沿用源值，包括旧文件中省略的可选字段。
+  const initialTitle=$('title').value,initialNote=$('note').value;
   function owners(parent){
     const options=model.items.filter(o=>o.p===$('owner').value&&task(o)&&o.id!==source.id).sort((a,b)=>a.a-b.a);
     $('association').innerHTML=opts([['','无，独立节点'],...options.map(o=>[o.id,o.title+' · '+iso(o.a)])],parent||'');
@@ -1360,7 +1364,8 @@ function editItem(source,place,fresh){
     pop.querySelector('.error').textContent='';position(pop,anchor);
   }
   function save(requireTitle,duplicate=false){
-    const title=$('title').value.trim(),a=parse($('from').value),b=parse($('to').value);
+    const title=$('title').value===initialTitle?source.title:$('title').value.trim();
+    const a=parse($('from').value),b=parse($('to').value);
     if(!title){
       if(fresh&&!requireTitle&&!$('note').value.trim()&&!controller.explicit)return true;
       return alertField('请填写名称。',$('title'));
@@ -1368,7 +1373,8 @@ function editItem(source,place,fresh){
     if(!valid(a))return alertField('请填写有效日期。',$('from'));
     if(isPeriod&&(!valid(b)||b<a))return alertField('结束日不能早于开始日，请检查日期。',$('to'));
     const p=$('owner').value;
-    const item={...source,p,a,title,status:$('progress').value,note:$('note').value};
+    const item={...source,p,a,title,status:$('progress').value};
+    if($('note').value!==initialNote)item.note=$('note').value;
     let items=model.items;
     if(isPeriod){
       item.b=b;
@@ -1385,9 +1391,10 @@ function editItem(source,place,fresh){
     }else{
       if(fresh)delete item.b;
       if($('association').value){
-        item.parent=$('association').value;item.follow=$('follow').checked;
+        item.parent=$('association').value;
+        if(!source.parent||$('follow').checked!==(source.follow!==false))item.follow=$('follow').checked;
       }else{delete item.parent;delete item.follow}
-      if($('critical').checked)item.critical=true;else delete item.critical;
+      if($('critical').checked)item.critical=true;else if(source.critical)delete item.critical;
     }
     if(!fresh&&JSON.stringify(item)===JSON.stringify(source))return true;
     if(fresh)items=[...items,item];
@@ -1399,9 +1406,16 @@ function editItem(source,place,fresh){
     if(!matchesFilter(item))notify('已更新排期。此安排不符合当前筛选条件，清除筛选后可见。');
     return true;
   }
+  // 暂时切换所属任务再切回时，保留原先的固定日期或用户刚刚作出的选择。
+  const followByParent=new Map([[source.parent,source.follow!==false]]);
+  function selectParent(){
+    $('follow').checked=followByParent.get($('association').value)??true;
+    paint();
+  }
   owners(source.parent);
-  $('owner').onchange=()=>{owners(source.parent);paint()};
-  $('association').onchange=()=>{if($('association').value!==source.parent)$('follow').checked=true;paint()};
+  $('owner').onchange=()=>{owners(source.parent);selectParent()};
+  $('association').onchange=selectParent;
+  $('follow').onchange=()=>followByParent.set($('association').value,$('follow').checked);
   $('edit').addEventListener('input',paint);
   $('edit').onsubmit=e=>{e.preventDefault();controller.explicit=true;if(!finish())controller.explicit=false};
   paint();$('title').focus({preventScroll:true});if(!fresh)$('title').select();
@@ -2123,7 +2137,7 @@ function showStartupError(message,repair=false){
   document.body.append(panel);
   if(repair)$('repairConfirm').onclick=()=>downloadRepair(files.initial);
 }
-function importPreview({projects,items}){
+function importPreview(preview,{projects,items}){
   const rows=new Map(projects.map(p=>[p.id,[]])),byId=new Map(items.map(o=>[o.id,o]));
   let tasks=0,first=Infinity,last=-Infinity;
   for(const o of items){
@@ -2139,12 +2153,43 @@ function importPreview({projects,items}){
     return '<article><div class="meta">'+esc(o.title)+'</div>'+kind+' · '+esc(o.status)+' · '+iso(o.a)+(task(o)?' – '+iso(o.b):'')+
       owner+(o.note?'<div class="memo">'+esc(o.note)+'</div>':'')+'</article>';
   };
-  const list=projects.map(p=>{
-    const group=rows.get(p.id);
-    return '<details><summary>'+esc(p.name)+' · '+group.length+' 项安排</summary>'+group.map(entry).join('')+'</details>';
-  }).join('');
-  return '<div id="importSummary">'+summary+'</div><div class="minor">'+range+'　展开项目核对详情</div>'+
+  const size=100;
+  const list=projects.map(p=>'<details><summary>'+esc(p.name)+' · '+rows.get(p.id).length+' 项安排</summary></details>').join('');
+  preview.innerHTML='<div id="importSummary">'+summary+'</div><div class="minor">'+range+'　展开项目核对详情</div>'+
     '<div id="importProjects" class="minor">'+list+'</div>';
+  // 文件已完整校验。仅分页展示，不裁剪用于生成升级副本的 plan。
+  const container=$('importProjects');
+  for(const [i,details] of [...container.children].entries()){
+    const group=rows.get(projects[i].id);
+    details.ontoggle=()=>{
+      while(details.childElementCount>1)details.lastElementChild.remove();
+      if(!details.open)return;
+      const content=document.createElement('div');
+      if(group.length<=size){
+        content.innerHTML=group.map(entry).join('')||'暂无安排';
+      }else{
+        const pager=document.createElement('div');
+        pager.className='pager';
+        pager.innerHTML=action('importPrev','上一页','mini')+'<span aria-live="polite"></span>'+action('importNext','下一页','mini');
+        const [prev,count,next]=pager.children;
+        function show(start){
+          const end=Math.min(group.length,start+size);
+          content.innerHTML=group.slice(start,end).map(entry).join('');
+          count.textContent=(start+1)+'–'+end+' / '+group.length;
+          prev.disabled=!start;next.disabled=end===group.length;
+          prev.onclick=()=>show(start-size);
+          next.onclick=()=>show(end);
+          if(content.isConnected){
+            container.scrollTop+=details.getBoundingClientRect().top-container.getBoundingClientRect().top;
+            if(next.disabled||prev.disabled)(next.disabled?prev:next).focus({preventScroll:true});
+          }
+        }
+        details.append(pager);
+        show(0);
+      }
+      details.append(content);
+    };
+  }
 }
 function openImport(){
   let plan=null;
@@ -2177,7 +2222,7 @@ function openImport(){
         error.textContent=data.viewError;confirm.hidden=true;repair.hidden=repair.disabled=false;
         return;
       }
-      preview.innerHTML=importPreview(plan);preview.hidden=false;confirm.disabled=false;
+      importPreview(preview,plan);preview.hidden=false;confirm.disabled=false;
     }catch(e){
       if(input.isConnected&&file===input.files[0])error.textContent=e.name==='Error'?e.message:'读取文件失败，请重新选择。';
     }
@@ -2219,7 +2264,7 @@ function help(){
     '<p><b>对照项目</b>　点「＋ 项目」右侧的分栏图标，勾选要对照的项目。也可以在「⋯」中折叠、隐藏或单独查看。点击窄列展开，点击底部「恢复全部项目」还原。</p>'+
     '<p><b>浏览</b>　悬停查看日期，周末有浅色底纹。滚轮浏览，Ctrl + 滚轮缩放。单击左上角日期跳转，按 T 返回今天。</p>'+
     '<p><b>适应全部排期</b>　点顶部时间跨度后选择此项，可展开全部项目并清除筛选。跨度较长时用分段栏切换。改名、改备注或状态时保留当前段，改期后定位到新日期。</p>'+
-    '<p><b>升级旧排期</b>　点底部「导入」选择旧版 HTML，核对项目和安排后下载新版副本。若仅时间视图损坏，可点「下载修复副本」恢复默认视图。当前排期和原文件保持不变。</p>'+
+    '<p><b>升级旧排期</b>　点底部「导入」选择旧版 HTML，展开项目核对详情，每页最多 100 项。「下载新版副本」保留全部安排。若仅时间视图损坏，可点「下载修复副本」恢复默认视图。当前排期和原文件保持不变。</p>'+
     '<p><b>分享</b>　点「导出」选择日期，在「选择项目」里核对项目名和数量。默认跳过空列，可手动勾回。点击预览可放大。跨页任务按编号查找，特别长的名称见末页索引。图片和 PDF 省略备注。「另存副本」保留全部项目、安排和备注。</p>'+
     '<p class="divide"><b>保存</b>　'+(files.status().supported?
       '首次点击「关联原文件」，选中当前 HTML 并允许写入。下次用同一浏览器打开时会尝试自动关联。若显示「恢复自动保存」，点击并允许写入。若提示「重试核对」，请保持页面打开，点保存状态再点「重试核对」。看到「已保存」后再关闭。无法核对或有冲突时，请先另存副本。':

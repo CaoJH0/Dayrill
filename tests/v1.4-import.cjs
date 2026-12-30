@@ -118,8 +118,8 @@ async function test(channel) {
       return body;
     }
     const choose = text => p.setInputFiles('#importFile',{name:'旧排期.html',mimeType:'text/html',buffer:Buffer.from(text)});
-    async function preview() {
-      await choose(legacy);
+    async function preview(text=legacy) {
+      await choose(text);
       await p.waitForSelector('#importConfirm:enabled');
       assert.ok(await p.isVisible('#importPreview'));
     }
@@ -128,7 +128,7 @@ async function test(channel) {
       assert.match(await p.innerText('#storage'),/未保存/);
       assert.deepEqual(record(await download('#download')).plan,before);
     }
-    async function reopen(body,expected,filename) {
+    async function reopen(body,expected,filename,origin=p) {
       const data=record(body);
       assert.doesNotMatch(body,/legacyRan|legacy\.test\/old\./);
       assert.equal(downloads.at(-1),filename);
@@ -139,13 +139,14 @@ async function test(channel) {
       const copy=await ctx.newPage();
       await copy.route(url,r=>r.fulfill({contentType:'text/html;charset=utf-8',body}));
       await copy.goto(url);
-      assert.ok((await copy.textContent('#gantt-js'))===(await p.textContent('#gantt-js')),'副本应使用当前版程序');
+      // 直接修复从 file:// 发起，导入升级从内存页发起。逐字核对实际生成副本的页面程序。
+      assert.ok((await copy.textContent('#gantt-js'))===(await origin.textContent('#gantt-js')),'副本应使用当前版程序');
       assert.equal(await copy.evaluate(()=>Boolean(window.legacyRan)),false);
       assert.equal(await copy.locator('.lane').count(),expected.projects.length);
       return copy;
     }
     async function repair(page) {
-      const copy=await reopen(await download('#repairConfirm',page),repaired,'Dayrill-修复副本.html');
+      const copy=await reopen(await download('#repairConfirm',page),repaired,'Dayrill-修复副本.html',page);
       assert.equal(await copy.innerText('#span'),'3 个月');
       await copy.close();
     }
@@ -160,7 +161,13 @@ async function test(channel) {
     await preview();
     assert.match(await p.innerText('#importSummary'),/2.*项目.*1.*任务.*3.*节点/);
     const details = p.locator('#importProjects details').first();
-    if(await details.getAttribute('open')===null)await details.locator('summary').click();
+    const articles = details.locator('article');
+    async function expandFirst() {
+      assert.equal(await p.locator('#importProjects article').count(),0);
+      await details.locator('summary').click();
+      await articles.first().waitFor();
+    }
+    await expandFirst();
     const contents = await details.textContent();
     for(const value of [plan.projects[0].name,task.title,task.note,fixed.title,follows.title,'日期固定','跟随任务移动','关键节点'])
       assert.ok(contents.includes(value),value);
@@ -192,6 +199,50 @@ async function test(channel) {
     assert.equal(await p.evaluate(()=>Boolean(window.legacyRan)),false);
     assert.equal(downloads.length,4);
     const copy = await reopen(upgraded,plan,'Dayrill-升级副本.html');
+    await unchanged();
+
+    // 同一项目 5,000 条，初始不展开详情。折叠释放条目，其他项目仍可单独展开。
+    const many = {...plan,items:Array.from({length:5000},(_,i)=>({...task,id:'t'+i,title:'布展'+i}))};
+    await p.click('#importPlan');await preview(block({...file,plan:many}));
+    await expandFirst();
+    assert.equal(await articles.count(),100);
+    assert.match(await details.innerText(),/1–100 \/ 5000/);
+    await details.locator('summary').click();
+    await articles.first().waitFor({state:'detached'});
+
+    // 页边界的节点关联第一页的任务。仅翻动当前项目，确保备注与次序完整。
+    const mixed = {...plan,items:[task,...Array.from({length:204},(_,i)=>({
+      ...follows,id:'n'+i,a:start+10+i,title:'联排'+i,note:'第 '+(i+2)+' 项备注'
+    })),plan.items.at(-1)]};
+    const sample = block({...file,plan:mixed});
+    await preview(sample);await expandFirst();
+    const other = p.locator('#importProjects details').last();
+    await other.locator('summary').click();
+    await other.locator('article').waitFor();
+    const prev = details.locator('[data-act=importPrev]'),next = details.locator('[data-act=importNext]');
+    for(const [button,first,last] of [[null,1,100],[next,101,200],[next,201,205],[prev,101,200]]){
+      if(button)await button.click();
+      assert.ok((await details.innerText()).includes(first+'–'+last+' / 205'));
+      assert.equal(await prev.isDisabled(),first===1);
+      assert.equal(await next.isDisabled(),last===205);
+      const slice=mixed.items.slice(first-1,last);
+      assert.deepEqual(await articles.locator('.meta').allTextContents(),slice.map(o=>o.title));
+      assert.deepEqual(await articles.locator('.memo').allTextContents(),slice.map(o=>o.note));
+      const texts=await articles.allTextContents();
+      assert.ok(texts.every((text,i)=>!slice[i].parent||text.includes('所属任务　'+task.title)));
+      assert.equal(await other.locator('.memo').textContent(),plan.items.at(-1).note);
+    }
+    // 最后一页存在非法关联时，完整校验仍须先于预览。重选后从第一页导出全部内容。
+    const bad = structuredClone(mixed);
+    bad.items[204].parent='missing';
+    await choose(block({...file,plan:bad}));
+    await p.waitForSelector('#importError:visible');
+    assert.match(await p.innerText('#importError'),/第 205 项安排/);
+    assert.ok(await p.isDisabled('#importConfirm')&&await p.isHidden('#importPreview'));
+    await preview(sample);await expandFirst();
+    assert.ok(await prev.isDisabled());
+    const bigCopy=await reopen(await download('#importConfirm'),mixed,'Dayrill-升级副本.html');
+    await bigCopy.close();
     await unchanged();
 
     // 视图异常须明确确认。取消和确认后都保留当前网页的排期与历史。
@@ -226,7 +277,7 @@ async function test(channel) {
     await checkDirect(ctx,repair);
     assert.deepEqual(requests,[]);
     assert.deepEqual(errors,[]);
-    console.log(channel,'通过直接打开与导入校验、异常停止关联、原排期隔离、视图修复及升级副本重开检查');
+    console.log(channel,'通过直接打开与导入校验、按需分页、异常停止关联、原排期隔离、视图修复及升级副本重开检查');
   } finally {await browser.close()}
 }
 (async()=>{

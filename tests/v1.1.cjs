@@ -12,6 +12,10 @@ const start = Date.UTC(2024, 0, 1) / 86400000;
 const task = (n, a, b, status='已完成') => ({
   id:'t'+n, p:'p1', title:'任务'+n, a:start+a, b:start+b, status, note:'原备注'
 });
+const legacyTask = task(1,8,18);
+delete legacyTask.note;
+const legacyNode = {id:'n',p:'p1',a:start+10,parent:'t1',title:'节点',status:'未开始',critical:false};
+const legacyItems = [legacyTask,legacyNode];
 const settle = page => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
 const guarded = page => page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', {cancelable:true})));
 async function checkStack(locator,items) {
@@ -168,13 +172,49 @@ async function test(channel) {
     await undo();
     assert.deepEqual(await dates(),original);
     assert.equal(await guarded(page),false);
+
+    // 旧文件允许省略备注和跟随标记。先看后改，关闭未编辑的卡片不能改变脏状态。
+    await load(legacyItems,30);
+    await viewLegacyItems(page);
+    assert.ok(await page.isDisabled('#undo'));
+    assert.doesNotMatch(await page.innerText('#storage'),/未保存/);
+    assert.equal(await guarded(page),false);
+    await page.click('.tag.t');await page.fill('#title','修改任务名');await page.press('#title','Enter');
+    await viewLegacyItems(page);
+    assert.equal(await guarded(page),true);
+    await undo();
+    assert.equal(await guarded(page),false);
+    assert.ok(await page.isEnabled('#redo'));
+    await page.click('.point[data-key=n]');
+    await page.uncheck('#follow');await page.check('#critical');
+    await page.click('#edit button[type=submit]');
+    await undo();assert.equal(await guarded(page),false);
+    await page.keyboard.press('Control+Shift+z');
+    const [download]=await Promise.all([page.waitForEvent('download'),page.click('#download')]);
+    source=fs.readFileSync(await download.path(),'utf8');
+    await download.delete();
+    assert.deepEqual(JSON.parse(record(source)).plan.items,[legacyTask,{...legacyNode,follow:false,critical:true}]);
+    await page.goto(url);await page.click('.point[data-key=n]');
+    assert.equal(await page.isChecked('#follow'),false);
+    assert.equal(await page.isChecked('#critical'),true);
+    await esc();
     await checkPendingWrite(ctx);
     await checkReadback(ctx);
     assert.deepEqual(errors,[]);
-    console.log(channel,'通过列宽与排序、密集排期、草稿保护、拖动、撤销、异步保存与写后核对检查');
+    console.log(channel,'通过列宽与排序、密集排期、草稿保护、拖动、撤销、旧字段保留、异步保存与写后核对检查');
   } finally {
     await browser.close();
   }
+}
+
+async function viewLegacyItems(page) {
+  await page.click('.tag.t');
+  await page.click('#edit button[type=submit]');
+  await page.click('.point[data-key=n]');
+  await page.uncheck('#follow');await page.check('#follow');
+  await page.fill('#note','暂填');await page.fill('#note','');
+  await page.mouse.click(2,2);
+  assert.ok(await page.isHidden('#pop'));
 }
 
 async function checkPendingWrite(ctx) {
@@ -217,7 +257,13 @@ async function checkPendingWrite(ctx) {
 // close 已提交，随后回读失败。记录真实写入次数，避免只靠界面提示判断重试成功。
 async function checkReadback(ctx) {
   const page = await ctx.newPage();
-  await page.addInitScript(source=>{
+  const data = JSON.parse(raw);
+  Object.assign(data.plan,{items:legacyItems,view:{start,span:30,months:0}});
+  const initialData = JSON.stringify(data);
+  await page.addInitScript(({source,initialData})=>{
+    document.addEventListener('DOMContentLoaded',()=>{
+      document.getElementById('plan-data').textContent=initialData;
+    },{once:true,capture:true});
     window.disk=source;
     window.writes=window.picks=window.failReads=0;
     const handle={
@@ -236,7 +282,7 @@ async function checkReadback(ctx) {
       })
     };
     window.showOpenFilePicker=async()=>{window.picks++;return [handle]};
-  },html);
+  },{source:html.replace(raw,()=>initialData),initialData});
   const status = () => page.innerText('#storage');
   const retry = async () => {
     await page.click('#storage');
@@ -268,6 +314,8 @@ async function checkReadback(ctx) {
       await page.evaluate(()=>window.disk+='<!-- 外部修改 -->');
     }
     if(mode==='same'){
+      await viewLegacyItems(page);
+      assert.match(await status(),/重试核对/);
       await page.evaluate(()=>window.failReads=1);
       await retry();
       assert.match(await status(),/重试/);
@@ -302,6 +350,22 @@ async function checkReadback(ctx) {
     assert.equal(writes,mode==='same'?1:2);
     assert.equal(data.version,writes);
     if(mode==='same')assert.equal(disk,initial);
+    if(mode==='undo'){
+      // 先改名再撤销已有两次写入。再次查看不能触发第三次写入或清除重做。
+      await viewLegacyItems(page);
+      assert.equal(await status(),'已保存');
+      assert.equal(await guarded(page),false);
+      assert.ok(await page.isDisabled('#undo')&&await page.isEnabled('#redo'));
+      assert.equal(await page.evaluate(()=>window.writes),2);
+      assert.equal(await page.evaluate(()=>window.disk),disk);
+
+      await page.click('.tag.t');await page.fill('#title','新标题');await page.press('#title','Enter');
+      await page.click('.point[data-key=n]');await page.selectOption('#progress','进行中');
+      await page.click('#edit button[type=submit]');
+      await page.waitForFunction(()=>document.getElementById('storage').textContent==='已保存');
+      const saved = JSON.parse(record(await page.evaluate(()=>window.disk)));
+      assert.deepEqual(saved.plan.items,[{...legacyTask,title:'新标题'},{...legacyNode,status:'进行中'}]);
+    }
   }
   await page.close();
 }
