@@ -2,6 +2,14 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<!--
+Dayrill · 日溪
+Copyright © 2026 CaoJH0
+Source: https://github.com/CaoJH0/Dayrill
+SPDX-License-Identifier: CC-BY-NC-4.0
+https://creativecommons.org/licenses/by-nc/4.0/
+-->
+<meta name="author" content="CaoJH0">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light">
 <meta name="description" content="Dayrill 日溪，单文件离线纵向甘特图。并排查看多个项目，拖动任务调整日期，把排期保存在本地。">
@@ -262,6 +270,16 @@ button.danger:hover:not(:disabled){color:#a53212;background:#fff0e9}
 #pop p{margin:6px 0 11px}
 #pop p:last-child{margin-bottom:0}
 .helptext b{font-weight:600;color:#273e36}
+.header [data-act=switchHelp]{margin-left:auto}
+#pop:has(#about){width:min(396px,calc(100vw - 24px))}
+#about{font-size:13px;color:#485a54;line-height:1.7;text-wrap:pretty}
+#about .brand{display:flex;gap:13px;align-items:center;padding:5px 0 13px;border-bottom:1px solid var(--edge);margin-bottom:13px}
+#about h2{color:var(--ink);margin:0}
+#about h2 small{font:13px var(--mono);color:var(--muted);margin-left:7px}
+#about b{font-weight:600;color:var(--ink)}
+#about a{color:var(--accent);text-underline-offset:3px}
+#about a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#about .line{flex-wrap:wrap;gap:6px 16px}
 #startupPanel{width:min(448px,calc(100vw - 40px));margin:clamp(32px,16vh,160px) auto;line-height:1.75}
 #startupPanel h1{margin:8px 0 12px;font-size:23px;font-weight:600}
 #startupPanel .primary{margin-top:8px}
@@ -448,7 +466,7 @@ button.danger:hover:not(:disabled){color:#a53212;background:#fff0e9}
       <button id="exportPlan" data-icon="share" aria-haspopup="dialog" title="预览并导出 PNG 或 PDF">导出</button>
       <button id="download" data-icon="download" title="下载带当前数据的独立 HTML">另存副本</button>
     </div>
-    <button id="help" class="ico" title="操作说明" aria-label="操作说明" data-icon="help"></button>
+    <button id="help" class="ico" title="操作说明与关于日溪" aria-label="操作说明" aria-haspopup="dialog" data-icon="help"></button>
   </footer>
 </main>
 <div id="hint" role="tooltip" hidden></div>
@@ -1234,8 +1252,10 @@ plot.addEventListener('pointerout',e=>{
   const hit=e.target.closest('.hit');
   if(!active&&hit&&!hit.contains(e.relatedTarget))hideHint();
 });
-const head=title=>'<div class="header"><span class="clip">'+esc(title)+'</span><button class="ico" type="button" data-act="cancel" aria-label="关闭" title="关闭，取消未提交的修改">'+icon('close')+'</button></div>';
 const action=(id,label,style='')=>'<button type="button" data-act="'+id+'" class="'+style+'">'+label+'</button>';
+const head=(title,alternate='')=>'<div class="header"><span class="clip">'+esc(title)+'</span>'+
+  (alternate?action('switchHelp',alternate,'mini'):'')+
+  '<button class="ico" type="button" data-act="cancel" aria-label="关闭" title="'+(alternate?'关闭':'关闭，取消未提交的修改')+'">'+icon('close')+'</button></div>';
 // 图列会整批重绘。保留逻辑位置，以便找回原按钮、重新聚合的条目或相邻项目标题。
 function focusRef(el,key=el?.dataset.key){
   const id=key?.split(',')[0],p=(id&&find(id)?.p)||columnOf(el);
@@ -1253,7 +1273,7 @@ function restoreFocus({el,id,p,index}){
   }
   if(el?.isConnected&&el!==document.activeElement)el.focus({preventScroll:true});
 }
-const cardControls=()=>[...pop.querySelectorAll('input,button,textarea,select,summary,[tabindex="0"]')]
+const cardControls=()=>[...pop.querySelectorAll('input,button,textarea,select,summary,a[href],[tabindex="0"]')]
   .filter(el=>el.offsetWidth&&!el.disabled&&el.tabIndex>=0);
 function showCard(markup,a,controller={}){
   hideHint();toast.hidden=true;
@@ -1261,7 +1281,8 @@ function showCard(markup,a,controller={}){
   active=controller;anchor=a;pop.innerHTML=markup;pop.hidden=false;pop.scrollTop=0;
   position(pop,anchor);
   if(active.key)glow(active.key);
-  pop.setAttribute('aria-label',pop.querySelector('.header')?.textContent||'编辑');
+  const header=pop.querySelector('.header');
+  pop.setAttribute('aria-label',(header?.querySelector('.clip')||header)?.textContent||'编辑');
   queueMicrotask(()=>{
     if(active!==controller||pop.contains(document.activeElement))return;
     const controls=cardControls();
@@ -2320,7 +2341,7 @@ function storagePanel(){
   pop.querySelector('[data-act=retry]')?.focus({preventScroll:true});
 }
 function help(){
-  showCard(head('操作说明')+'<div class="helptext">'+
+  showCard(head('操作说明','关于日溪')+'<div class="helptext">'+
     '<p><b>新建与编辑</b>　单击空白处添加节点，上下拖动创建持续任务。单击条目或按回车编辑，点击卡片外部提交，Esc 取消。用键盘提交或取消后，焦点回到原条目或项目标题。Ctrl + Z 撤销，Ctrl + Shift + Z 重做。</p>'+
     '<p><b>搜索与筛选</b>　按 Ctrl + K 搜索名称和备注。用上下键选择，Home 和 End 跳到首条和末条，回车定位。连续查找后可点「返回查找前」恢复最初视图，点旁边的 × 留在当前位置。点击筛选条件旁的 × 清除筛选。</p>'+
     '<p><b>复制任务</b>　Ctrl + D 复制最近用鼠标指向或用键盘聚焦的任务。在卡片中点「复制」可带上刚填的内容和全部关联节点，原任务保持不变。</p>'+
@@ -2336,7 +2357,32 @@ function help(){
     '<p><b>分享</b>　点「导出」选择日期，在「选择项目」里核对项目名和数量。默认跳过空列，可手动勾回。点击预览可放大。跨页任务按编号查找，特别长的名称见末页索引。图片和 PDF 省略备注。「另存副本」保留全部项目、安排和备注。</p>'+
     '<p class="divide"><b>保存</b>　'+(files.status().supported?
       '首次点击「关联原文件」，选中当前 HTML 并允许写入。下次用同一浏览器打开时会尝试自动关联。若显示「恢复自动保存」，点击并允许写入。若提示「重试核对」，请保持页面打开，点保存状态再点「重试核对」。看到「已保存」后再关闭。无法核对或有冲突时，请先另存副本。':
-      '修改只保留在当前页面。刷新或关闭前请点击“另存副本”，下载带排期的 HTML 文件。用桌面版 Chrome 或 Edge 打开副本后，可以关联该文件并开启自动保存。')+'</p></div>',hook($('help')));
+      '修改只保留在当前页面。刷新或关闭前请点击“另存副本”，下载带排期的 HTML 文件。用桌面版 Chrome 或 Edge 打开副本后，可以关联该文件并开启自动保存。')+'</p></div>',hook($('help')),{act:about});
+}
+function about(){
+  showCard(head('关于日溪','返回操作说明')+`
+    <section id="about">
+      <div class="brand">
+        <svg aria-hidden="true" width="35" height="42" viewBox="0 0 35 42">
+          <path d="M5 5v20M18 15v22M31 6v12" stroke="var(--bar)" stroke-width="6" stroke-linecap="round"/>
+          <circle cx="5" cy="35" r="3.5" fill="var(--orange)"/>
+          <circle cx="31" cy="28" r="3" fill="white" stroke="var(--orange)" stroke-width="2"/>
+        </svg>
+        <div><h2>Dayrill · 日溪 <small>v1.11</small></h2>
+          <span>Copyright © 2026 <a href="https://github.com/CaoJH0" target="_blank" rel="noopener noreferrer" aria-label="作者 CaoJH0">CaoJH0</a></span>
+        </div>
+      </div>
+      <p><b>免费使用</b>　适用于个人排期、学习和公益等非商业用途。</p>
+      <p><b>商业授权</b>　若主要目的是获取商业利益或报酬，例如企业为收费项目排期，请先取得作者的书面授权。</p>
+      <p><b>分享副本</b>　请保留 HTML 中的署名、来源和许可链接，注明程序改动。许可不自动适用于你的排期内容。</p>
+      <div class="divide">
+        <a href="https://creativecommons.org/licenses/by-nc/4.0/deed.zh-hans" target="_blank" rel="license noopener noreferrer">署名—非商业性使用 4.0（CC BY-NC 4.0）</a>
+        <p class="line">
+          <a href="https://github.com/CaoJH0/Dayrill" target="_blank" rel="noopener noreferrer">项目主页</a>
+          <a href="https://github.com/CaoJH0/Dayrill/issues" target="_blank" rel="noopener noreferrer">咨询商业授权</a>
+        </p>
+      </div>
+    </section>`,hook($('help')),{act:help});
 }
 // 筛选只影响视图，不进入撤销历史或排期文件。
 const filters={

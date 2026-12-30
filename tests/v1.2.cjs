@@ -210,6 +210,15 @@ async function test(channel) {
       await open(sel);await focused('#pop :is(button,input,select):enabled');
       await press('Escape');await focused(sel);
     }
+    // 关于页在原卡片内切换，键盘能访问许可链接，关闭后回到帮助按钮。
+    await open('#help');await press('Enter');
+    assert.equal(await page.getAttribute('#pop','aria-label'),'关于日溪');
+    assert.match(await page.innerText('#about'),/Dayrill · 日溪\s+v\d+\.\d+[\s\S]*CaoJH0[\s\S]*CC BY-NC 4\.0/);
+    assert.equal(await page.getAttribute('#about a[rel~=license]','href'),'https://creativecommons.org/licenses/by-nc/4.0/deed.zh-hans');
+    await press('Shift+Tab');await focused('#about a[href$="/issues"]');
+    await press('Tab');await press('Enter');
+    assert.equal(await page.getAttribute('#pop','aria-label'),'操作说明');
+    await press('Escape');await focused('#help');
     await open('#projectView');await open('.projectRow[data-p=p1] .solo');
     await focused('#pop button:enabled');
     await open('#pop [data-act=all]');await focused('#pop :is(button,input):enabled');

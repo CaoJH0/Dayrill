@@ -70,7 +70,8 @@ async function test(channel) {
       const pages=[],images=[];
       do{
         const body=await labels();
-        assert.doesNotMatch(body,/私密备注/);
+        assert.match(body,/Dayrill\s*·\s*日溪/);
+        assert.doesNotMatch(body,/私密备注|CaoJH0|Copyright|CC BY-NC/);
         pages.push(body);
         images.push(await image('jpeg'));
         const png=await download('#sharePng');

@@ -35,3 +35,15 @@
 应用入口是 [`index.html`](./index.html)，无需构建。请用副本记录个人安排，保留仓库中的空白模板。
 
 [当前待办](./TODO.md) · [开发规划](./docs/roadmap.md) · [项目结构与贡献指南](./CONTRIBUTING.md) · [验收清单](./docs/acceptance.md)
+
+## 版权与许可
+
+Copyright © 2026 [CaoJH0](https://github.com/CaoJH0)
+
+Dayrill · 日溪的程序和随附文档采用 [知识共享 署名—非商业性使用 4.0 国际许可协议（CC BY-NC 4.0）](https://creativecommons.org/licenses/by-nc/4.0/deed.zh-hans)。可查阅[中文法律文本](https://creativecommons.org/licenses/by-nc/4.0/legalcode.zh-hans)或仓库内的[许可全文](./LICENSE)。
+
+- **非商业使用**　个人安排、学习和公益活动等非商业用途可以免费使用，也可以按协议分享和改编。
+- **商业授权**　主要为了取得商业优势或金钱报酬而使用日溪，请先取得 CaoJH0 的书面授权。例如，企业用日溪为收费项目安排内部工期，即使不单独收取软件费用，也属于此类用途。可通过 [GitHub Issues](https://github.com/CaoJH0/Dayrill/issues) 咨询，请勿在公开留言中附上私人排期。
+- **分享与改编**　分享程序或含程序的 HTML 副本时，请保留作者署名、版权声明、[项目来源](https://github.com/CaoJH0/Dayrill)和许可链接，注明修改并保留已有修改记录。请勿对他人按协议享有的权利施加额外限制。
+
+这份许可不要求你公开排期，也不会自动适用于你填写的项目、任务、备注或导出图表中的自有内容。

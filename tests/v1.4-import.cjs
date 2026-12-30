@@ -115,6 +115,12 @@ async function test(channel) {
       const [d] = await Promise.all([page.waitForEvent('download'),page.click(button)]);
       const body = fs.readFileSync(await d.path(),'utf8');
       await d.delete();
+      // 本页另存、升级和修复都要随单文件带走署名与许可，不能只留在仓库里。
+      const head=body.slice(0,body.indexOf('</head>'));
+      assert.match(head,/Copyright © 2026 CaoJH0/);
+      assert.ok(head.includes('https://github.com/CaoJH0/Dayrill'));
+      assert.ok(head.includes('SPDX-License-Identifier: CC-BY-NC-4.0'));
+      assert.ok(head.includes('https://creativecommons.org/licenses/by-nc/4.0/'));
       return body;
     }
     const choose = text => p.setInputFiles('#importFile',{name:'旧排期.html',mimeType:'text/html',buffer:Buffer.from(text)});
