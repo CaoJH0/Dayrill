@@ -23,10 +23,10 @@ async function test(channel) {
     const url = 'https://dayrill.test/';
     let source;
     await p.route(url,r=>r.fulfill({contentType:'text/html;charset=utf-8',body:source}));
-    async function load(values=items) {
+    async function load(values=items,first=start) {
       const data = JSON.parse(raw);
       data.plan.items = values;
-      data.plan.view = {start,span:7,months:0};
+      data.plan.view = {start:first,span:7,months:0};
       source = html.replace(raw,()=>JSON.stringify(data));
       await p.goto(url);
       await settle(p);
@@ -179,6 +179,42 @@ async function test(channel) {
       assert.deepEqual((await download()).items,expected);
       await press('Control+z');await clean();
     }
+
+    // 跨年平移时，已筛掉的跟随节点仍计入预览，固定节点新落到工期外。
+    const dec=Date.UTC(2026,11,28)/86400000;
+    const stage={...task,a:dec,b:dec+4},lamp={...node,a:dec+2,status:'已完成'},key={...fixed,a:dec+1};
+    const holiday=[stage,lamp,key];
+    await load(holiday,dec);
+    await p.click('#filter');await act('unfinished');
+    await moveDays(3);
+    const impact=await p.innerText('#float');
+    for(const label of [/随任务移动\s*1/,/日期固定\s*1/,/已筛掉\s*1/,/新增工期外\s*1/])assert.match(impact,label);
+    assert.doesNotMatch(impact,/试灯/);
+    assert.equal(await p.locator('.point[data-key=n]').count(),0);
+    await p.mouse.up();
+    const shifted=[{...stage,a:dec+3,b:dec+7},{...lamp,a:dec+5},key];
+    assert.deepEqual((await download()).items,shifted);
+    await press('Control+z');await clean();
+    assert.deepEqual((await download()).items,holiday);
+    await press('Control+Shift+z');assert.deepEqual((await download()).items,shifted);
+    await press('Control+z');
+    await moveDays(3,'.period[data-key=main] [data-edge=a]');
+    const resized=await p.innerText('#float');
+    assert.match(resized,/节点日期不变/);assert.match(resized,/新增工期外\s*2/);
+    await press('Escape');await p.mouse.up();await clean();
+    assert.deepEqual((await download()).items,holiday);
+    assert.ok(await p.isEnabled('#redo'));
+
+    // 跟随节点已在工期外，最晚只能再移一天。预览与实际松手日期必须一致。
+    const last={...node,a:Date.UTC(9999,11,30)/86400000};
+    await load([task,last]);
+    await moveDays(2);
+    const limit=await p.innerText('#float');
+    assert.match(limit,/5 月 4 日.*5 月 6 日/);
+    assert.doesNotMatch(limit,/新增工期外\s*[1-9]/);
+    await p.mouse.up();
+    assert.deepEqual((await download()).items,[{...task,a:task.a+1,b:task.b+1},{...last,a:last.a+1}]);
+    await press('Control+z');await clean();
     // 产生并行任务时需要重新分配列宽，检查相邻列与标题保持对齐。
     await load([...items,{...other,id:'next',p:'p1',a:start+5,b:start+6}]);
     await p.setViewportSize({width:800,height:810});await settle(p);
@@ -230,7 +266,7 @@ async function test(channel) {
     await press('Control+z');
     assert.equal(await range(),thisWeek);
     assert.deepEqual(errors,[]);
-    console.log(channel,'通过项目对照、隐藏排序、恢复、完整导出、分段浏览与跨屏拖动检查');
+    console.log(channel,'通过项目对照、隐藏排序、恢复、完整导出、分段浏览、改期预览与跨屏拖动检查');
   } finally {await browser.close()}
 }
 (async()=>{

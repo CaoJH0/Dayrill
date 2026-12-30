@@ -45,7 +45,7 @@ async function preview(p,load){
   const stage={id:'stage',p:'p1',title:'搭台',status:'进行中',a:start,b:start+4};
   const lamp={id:'lamp',p:'p1',title:'彩排',status:'已完成',a:start+2,parent:'stage',critical:false};
   const key={...lamp,id:'key',title:'交付钥匙',a:start+1,follow:false,status:'未开始'};
-  await load([stage,lamp,key]);
+  const plan=await load([stage,lamp,key]);
   const initial=await snapshot(p);
   const press=k=>p.keyboard.press(k),submit=()=>press('Control+Enter');
   // 只是临时切换所属任务，回到原任务后仍应保留该节点的固定日期。
@@ -64,6 +64,49 @@ async function preview(p,load){
   assert.deepEqual(await snapshot(p),reverted);
   await press('Control+Shift+z');assert.equal((await snapshot(p)).plan.items[0].title,'搭台准备');
   await press('Control+z');
+
+  await p.click('#filter');await p.click('#filterOptions [data-act=unfinished]');
+  const linked=id=>p.innerText('#linked [data-open="'+id+'"]');
+  async function shift(){
+    await open(p,'stage');await p.fill('#from',iso(start+3));await p.fill('#to',iso(start+7));
+    assert.match(await linked('lamp'),/03\/03\s*→\s*03\/06/);
+    assert.match(await linked('key'),/03\/02/);
+    const impact=await p.innerText('#moveImpact');
+    for(const label of [/随任务移动\s*1/,/日期固定\s*1/,/已筛掉\s*1/,/新增工期外\s*1/])assert.match(impact,label);
+  }
+  await shift();await press('Escape');assert.deepEqual(await snapshot(p),reverted);
+  await shift();await submit();
+  const shifted=[{...stage,a:start+3,b:start+7},{...lamp,a:start+5},key];
+  assert.deepEqual((await snapshot(p)).plan.items,shifted);
+  await press('Control+z');assert.deepEqual(await snapshot(p),reverted);
+  await press('Control+Shift+z');assert.deepEqual((await snapshot(p)).plan.items,shifted);
+  await press('Control+z');
+  // 整体移动再修改工期，卡片必须撤回旧预览，提交也不再移动跟随节点。
+  await shift();await p.fill('#to',iso(start+8));
+  assert.doesNotMatch(await linked('lamp'),/03\/06/);
+  const resized=await p.innerText('#moveImpact');
+  assert.match(resized,/节点日期不变/);assert.match(resized,/新增工期外\s*2/);
+  await submit();
+  assert.deepEqual((await snapshot(p)).plan,{...plan,items:[{...stage,a:start+3,b:start+8},lamp,key]});
+
+  await load([stage,{...lamp,a:Date.UTC(9999,11,31)/86400000}]);
+  const before=await snapshot(p);
+  await open(p,'stage');await p.fill('#from',iso(start+1));await p.fill('#to',iso(start+5));await submit();
+  assert.ok(await p.isVisible('#edit'));
+  assert.match(await p.innerText('#edit .error'),/彩排/);
+  await press('Escape');assert.deepEqual(await snapshot(p),before);
+
+  // 「未来七天」按预计日期统计。今天起第七天的节点随任务再移一天会被筛掉。
+  await p.clock.setFixedTime(new Date(await p.evaluate(()=>new Date(2027,2,1,12).getTime())));
+  await load([{...stage,b:start+6},{...lamp,a:start+6}]);
+  await p.click('#filter');await p.click('#filterOptions [data-act=week]');
+  for(const offset of [1,0]){
+    await open(p,'stage');
+    await p.fill('#from',iso(start+offset));await p.fill('#to',iso(start+6+offset));
+    assert.equal((await p.innerText('#moveImpact')).includes('已筛掉 1'),!!offset);
+    await submit();
+    assert.equal(await p.locator('.point[data-key=lamp]').count(),1-offset);
+  }
 }
 
 async function history(p,load){
@@ -194,7 +237,7 @@ async function test(channel){
     await history(p,load);
     await segments(p,load);
     assert.deepEqual(errors,[]);
-    console.log(channel,'通过旧字段保留、80 步混合编辑、完整撤销重做、保存状态、分段保持与重新定位检查');
+    console.log(channel,'通过旧字段保留、改期预览、80 步混合编辑、完整撤销重做、保存状态、分段保持与重新定位检查');
   }finally{await browser.close()}
 }
 (async()=>{

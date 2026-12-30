@@ -205,7 +205,7 @@ footer svg{width:16px}
 #pop{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;z-index:10}
 #status,#float{pointer-events:none;padding:9px 15px;background:#203832;color:#fff;font-size:13px;border-radius:9px;border:none;z-index:12}
 #status{left:50%;bottom:51px;transform:translateX(-50%);width:max-content;max-width:min(460px,89vw)}
-#float{font-variant-numeric:tabular-nums}
+#float{font-variant-numeric:tabular-nums;white-space:pre-line;width:max-content;max-width:calc(100vw - 24px);line-height:1.7}
 .header{font-weight:600;color:var(--accent);gap:8px;margin-bottom:10px}
 .header .ico{height:26px;width:26px;margin:-4px -5px -4px 0}
 #pop h2,#hint h2{font-size:19px;line-height:1.4;margin:0 0 8px;font-weight:620}
@@ -222,6 +222,11 @@ button.itemline{padding:7px 6px}
 .itemline .owner{display:block;font-size:12px;color:var(--muted)}
 .itemline time{font:13px var(--mono);color:#52645e}
 .itemline small{font-size:12px;color:#76807f;flex:none}
+#moveImpact{display:grid;grid-template-columns:1fr 1fr;gap:1px 6px;margin:7px 0 3px;padding:7px 10px;border-radius:6px;background:var(--light);color:var(--accent);font-variant-numeric:tabular-nums}
+#linked .preview-node{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px}
+#linked .preview-node time{grid-column:1/-1;color:var(--accent);font:13px/1.5 var(--mono)}
+#linked .preview-node small{color:var(--muted);text-align:right}
+#linked .preview-node .outside{color:#ac421e}
 .mini{font-size:13px;color:var(--accent);font-weight:500;padding:4px 6px}
 .mini svg{width:14px}
 form{margin:0}
@@ -370,6 +375,12 @@ button.danger:hover:not(:disabled){color:#a53212;background:#fff0e9}
  #new{padding:6px}
 }
 @media(max-width:340px){.actions .ico{width:24px}#span{min-width:47px}#storage{max-width:calc(100% - 240px)}}
+@media(max-height:720px){
+ #pop:has(#edit){padding:12px 14px}
+ #edit .field,#edit .formfoot{margin-top:7px}
+ #edit #linked{margin-top:8px;padding-top:6px}
+ #edit textarea{height:68px}
+}
 @media(max-height:600px){:root{--axis:46px}header{min-height:53px;padding:6px 0}footer{min-height:36px}}
 
 </style></head>
@@ -1312,12 +1323,47 @@ function create(p,a,b,place,parent=''){
   if(parent){seed.parent=parent;seed.follow=true}
   editItem(seed,place,true);
 }
+// 任务整体平移才带动跟随节点。卡片、拖动和提交都用同一份规则，包括被筛掉的节点。
+function nodeChanges(source,item){
+  const changes=new Map(),nodes=children.get(source.id);
+  if(!nodes)return {changes,summary:[]};
+  const shift=duration(item)===duration(source)?item.a-source.a:0;
+  let moved=0,fixed=0,hidden=0,outside=0,invalid;
+  for(const n of nodes){
+    const a=n.follow===false?n.a:n.a+shift;
+    if(!valid(a))invalid??=n;
+    if(a!==n.a||item.p!==n.p)changes.set(n.id,{...n,a,p:item.p});
+    if(a!==n.a)moved++;
+    if(n.follow===false)fixed++;
+    if(!matchesFilter(changes.get(n.id)||n))hidden++;
+    if(n.a>=source.a&&n.a<=source.b&&(a<item.a||a>item.b))outside++;
+  }
+  const info=[shift?'随任务移动 '+moved:'节点日期不变'];
+  if(fixed)info.push('日期固定 '+fixed);
+  if(hidden)info.push('已筛掉 '+hidden);
+  if(outside)info.push('新增工期外 '+outside);
+  return {changes,summary:info,invalid};
+}
+
+function previewNode(n,item,changes){
+  const next=changes.get(n.id)||n,changed=next.a!==n.a;
+  const format=year(n.a)===year(next.a)&&year(n.a)===year(item.a)?shortDate:iso;
+  const date=format(n.a)+(changed?' → '+(valid(next.a)?format(next.a):'超出范围'):'');
+  const outside=next.a<item.a||next.a>item.b;
+  const labels=[n.follow===false?'日期固定':'',!matchesFilter(next)?'已筛掉':''].filter(Boolean);
+  if(outside)labels.push('<span class="outside">工期外</span>');
+  return '<button type="button" class="itemline preview-node" data-open="'+esc(n.id)+'">'+
+    '<span class="text">'+(n.critical?'<span class="critical-mark" aria-label="关键节点">◆</span>':'')+esc(n.title)+'</span>'+
+    '<small>'+labels.join(' · ')+'</small><time>'+date+'</time></button>';
+}
+
 function editItem(source,place,fresh){
   let isPeriod=task(source);
   const connected=children.get(source.id)||[],originalKind=isPeriod?'持续任务':source.parent?'关联节点':'独立节点';
   const switcher='<div class="switch">'+action('node','节点')+action('task','持续任务')+'</div>';
   const linked='<div class="divide" id="linked"><div class="line"><span class="subhead">关联节点'+(connected.length?' · '+connected.length:'')+'</span>'+
-    action('add',icon('plus')+'添加节点','mini')+'</div>'+connected.map(o=>listRow(o,true)).join('')+'</div>';
+    action('add',icon('plus')+'添加节点','mini')+'</div><div id="moveImpact" class="minor" role="status" hidden></div>'+
+    '<div id="linkedItems">'+connected.map(o=>listRow(o,true)).join('')+'</div></div>';
   const markup=(fresh&&!source.parent?'<div class="header">'+switcher+action('cancel',icon('close'),'ico')+'</div>':head((fresh?'新建':'编辑')+originalKind))+
     '<form id="edit" novalidate><input type="text" id="title" aria-label="名称" class="big" autocomplete="off" placeholder="输入名称" maxlength="160" value="'+esc(source.title)+'">'+
     '<div class="row">'+field('项目','<select id="owner">'+opts(model.projects.map(p=>[p.id,p.name]),source.p)+'</select>')+
@@ -1343,6 +1389,7 @@ function editItem(source,place,fresh){
   $('note').value=source.note||'';
   // 控件会规范化换行。未改动的字段沿用源值，包括旧文件中省略的可选字段。
   const initialTitle=$('title').value,initialNote=$('note').value;
+  let previewA=source.a,previewB=source.b;
   function owners(parent){
     const options=model.items.filter(o=>o.p===$('owner').value&&task(o)&&o.id!==source.id).sort((a,b)=>a.a-b.a);
     $('association').innerHTML=opts([['','无，独立节点'],...options.map(o=>[o.id,o.title+' · '+iso(o.a)])],parent||'');
@@ -1357,7 +1404,18 @@ function editItem(source,place,fresh){
     pop.querySelector('[data-act=node]')?.classList.toggle('current',!isPeriod);
     const info=$('dayInfo');
     info.textContent='';
-    if(isPeriod&&valid(a)&&valid(b)&&b>=a){
+    const rangeValid=isPeriod&&valid(a)&&valid(b)&&b>=a;
+    if(connected.length&&(previewA!==a||previewB!==b)){
+      previewA=a;previewB=b;
+      const impact=$('moveImpact'),changed=rangeValid&&(a!==source.a||b!==source.b);
+      impact.hidden=!changed;
+      if(changed){
+        const item={a,b,p:source.p},preview=nodeChanges(source,item);
+        impact.innerHTML=preview.summary.map(text=>'<span>'+text+'</span>').join('');
+        $('linkedItems').innerHTML=connected.map(n=>previewNode(n,item,preview.changes)).join('');
+      }else $('linkedItems').innerHTML=connected.map(n=>listRow(n,true)).join('');
+    }
+    if(rangeValid){
       const n=late({a,b,status:$('progress').value});
       info.textContent='共 '+(b-a+1)+' 天'+(n?' · 逾期 '+n+' 天':'');
     }else if(isLinked&&valid(a)&&(a<parent.a||a>parent.b))info.textContent='日期在任务范围外，将用虚线保留关联。';
@@ -1378,13 +1436,10 @@ function editItem(source,place,fresh){
     let items=model.items;
     if(isPeriod){
       item.b=b;
-      const shiftBy=!fresh&&duration(item)===duration(source)?a-source.a:0;
-      if(!fresh&&(shiftBy||source.p!==p)){
-        const nodes=children.get(source.id)||[];
-        if(nodes.some(n=>n.follow!==false&&!valid(n.a+shiftBy)))
-          return alertField('移动后关联节点的日期超出可用范围。',$('from'));
-        items=items.map(n=>n.parent===source.id&&(n.p!==p||shiftBy&&n.follow!==false)?
-          {...n,p,a:n.follow===false?n.a:n.a+shiftBy}:n);
+      if(connected.length&&(source.a!==a||source.b!==b||source.p!==p)){
+        const {changes,invalid}=nodeChanges(source,item);
+        if(invalid)return alertField('移动后「'+invalid.title+'」的日期超出可用范围。',$('from'));
+        if(changes.size)items=items.map(n=>changes.get(n.id)||n);
       }
       // 草稿只应用到副本，原任务和节点保持未编辑时的内容。
       if(duplicate)return commitDuplicate(item,items);
@@ -2258,7 +2313,7 @@ function help(){
     '<p><b>复制任务</b>　Ctrl + D 复制最近用鼠标指向或用键盘聚焦的任务。在卡片中点「复制」可带上刚填的内容和全部关联节点，原任务保持不变。</p>'+
     '<p><b>密集排期</b>　名称旁的「+数字」表示此处还有其他安排。单击可逐项查看、编辑或放大这一段。任务线与节点仍按原日期显示。</p>'+
     '<p><b>关联节点</b>　打开任务，选择“添加节点”。关闭“跟随任务移动”可固定日期。超出任务范围时，细虚线会保留关联。单击数字可逐项编辑。</p>'+
-    '<p><b>调整日期</b>　拖动任务名或粗线平移，拖动线的两端改变工期。拖动圆点改期。只有整体平移会带动跟随节点。未完成的持续任务从到期次日开始显示逾期天数。</p>'+
+    '<p><b>调整日期</b>　拖动任务名或粗线整体平移，跟随节点一起移动。拖动线的两端改变工期，节点日期不变。卡片中可核对节点的新旧日期，拖动时看影响数量，按 Esc 取消。拖动圆点单独改期。菱形表示关键节点。未完成的持续任务从到期次日开始显示逾期天数。</p>'+
     '<p><b>跨屏改期</b>　拖动已有安排到时间轴上沿或下沿并停留，日期会自动滚动。移回中间停止滚动，松手提交，按 Esc 取消。</p>'+
     '<p><b>项目</b>　鼠标悬停在标题或列内即可聚焦，移出项目区恢复总览。左右拖动项目名排序，按 Esc 取消。也可选中标题后按 Alt + ← / → 调整顺序。双击名称或点铅笔改名，通过“⋯”管理项目。</p>'+
     '<p><b>对照项目</b>　点「＋ 项目」右侧的分栏图标，勾选要对照的项目。也可以在「⋯」中折叠、隐藏或单独查看。点击窄列展开，点击底部「恢复全部项目」还原。</p>'+
@@ -2646,21 +2701,21 @@ function pick(e){
 }
 function transformItem(source,delta,edge){
   const o={...source};
-  const nodes=edge?[]:(children.get(o.id)||[]).filter(v=>v.follow!==false);
   let min=edge==='b'?o.a-o.b:minDay-o.a, max=edge==='a'?o.b-o.a:maxDay-(o.b??o.a);
-  for(const node of nodes){
+  if(!edge)for(const node of children.get(o.id)||[]){
+    if(node.follow===false)continue;
     min=Math.max(min,minDay-node.a);max=Math.min(max,maxDay-node.a);
   }
   const amount=clamp(delta,min,max);
   if(edge!=='b')o.a+=amount;
   if(edge!=='a'&&task(o))o.b+=amount;
-  const changes=new Map([[o.id,o]]);
-  for(const node of nodes)changes.set(node.id,{...node,a:node.a+amount});
-  return {changes,o,amount,up:amount-min,down:max-amount};
+  const {changes,summary}=nodeChanges(source,o);
+  changes.set(o.id,o);
+  return {changes,o,summary,amount,up:amount-min,down:max-amount};
 }
 function liveDate(msg,x,y){
   floater.textContent=msg;floater.hidden=false;
-  position(floater,{x:x+19+floater.offsetWidth>innerWidth-14?x-floater.offsetWidth-19:x+19,y:y-41});
+  position(floater,{x:x+19+floater.offsetWidth>innerWidth-14?x-floater.offsetWidth-19:x+19,y:y-floater.offsetHeight-6});
 }
 // 用经过的时间累积整天位移。指针静止时仍滚动，离开边缘即停。
 function scrollDates(d,time){
@@ -2691,7 +2746,8 @@ function previewMove(d,x,y,scrolled=false){
     d.preview=transformItem(d.source,delta,d.edge);d.at=delta;
     render(d.preview,d.p);
   }
-  liveDate(periodText(d.preview.o),x,y);
+  const summary=d.preview.summary.join(' · ');
+  liveDate(periodText(d.preview.o)+(summary?'\n'+summary:''),x,y);
   const zone=Math.min(40,h/4),edge=clamp((local-clamp(local,zone,h-zone))/zone,-1,1);
   const canScroll=edge<0?start>minDay&&d.preview.up:edge>0&&start<maxDay+1-span&&d.preview.down;
   if(!canScroll){
