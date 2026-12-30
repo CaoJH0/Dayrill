@@ -2,7 +2,11 @@
 
 [项目首页](./README.md) · [使用指南](./docs/guide.md) · [GitHub Releases](https://github.com/CaoJH0/Dayrill/releases)
 
-## 未发布
+## v1.11　改期预览与查找返回
+
+2026-12-30（UTC）发布 · [版本说明](https://github.com/CaoJH0/Dayrill/releases/tag/v1.11) · [下载空白 HTML](https://github.com/CaoJH0/Dayrill/releases/download/v1.11/Dayrill-v1.11.html)
+
+本次发布汇总了自 v1.4 以来的改动。已有排期请打开新版空白 HTML，[导入旧排期](./docs/guide.md#升级旧排期)，核对后下载新版副本。原文件保持不变。
 
 ### v1.11　查找后返回原视图
 

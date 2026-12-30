@@ -1,6 +1,6 @@
 # Dayrill · 日溪
 
-**[在线体验](https://caojh0.github.io/Dayrill/)** · **[下载空白版 HTML（v1.4）](https://github.com/CaoJH0/Dayrill/releases/download/v1.4/Dayrill-v1.4.html)** · [使用指南](./docs/guide.md) · [更新记录](./CHANGELOG.md)
+**[在线体验](https://caojh0.github.io/Dayrill/)** · **[下载空白版 HTML（v1.11）](https://github.com/CaoJH0/Dayrill/releases/download/v1.11/Dayrill-v1.11.html)** · [使用指南](./docs/guide.md) · [更新记录](./CHANGELOG.md)
 
 一份可以离线编辑的纵向甘特图。每个项目占一列，日期从上往下排，同一天的安排横向对齐。程序和排期保存在同一个 HTML 文件里。
 
@@ -26,9 +26,9 @@
 | 查找任务、筛选未来七天的安排 | [搜索与筛选](./docs/guide.md#搜索与筛选) |
 | 恢复自动保存或处理文件冲突 | [保存和备份](./docs/guide.md#保存和备份) |
 | 把旧排期带到新版 | [升级旧排期](./docs/guide.md#升级旧排期) |
-| 只分享选定的时间范围 | [导出 PNG 或 PDF](./docs/guide.md#分享图片和-pdf) |
+| 只分享选定的项目和日期范围 | [导出 PNG 或 PDF](./docs/guide.md#分享图片和-pdf) |
 
-**分享前请核对范围。** HTML 副本包含所有项目和备注，包括隐藏的内容。图片和 PDF 不含备注，会展示所有展开项目中符合筛选的安排。
+**分享前请核对范围。** HTML 副本包含所有项目和备注，包括隐藏的内容。图片和 PDF 不含备注，只展示勾选项目中符合日期范围和筛选条件的安排。
 
 ## 项目开发
 
