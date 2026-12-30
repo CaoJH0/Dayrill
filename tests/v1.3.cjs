@@ -131,6 +131,34 @@ async function test(channel) {
     await p.click('#segmentPrev');await p.click('#segmentExit');
     assert.equal(await p.isVisible('#segments'),false);
     await clean();
+
+    // 查找期间把第一段改到末尾。返回应重新按日期定位，原来的第二段现在是第一段。
+    async function locate(title){
+      await press('Control+k');await p.fill('#searchInput',title);await press('Enter');await settle(p);
+    }
+    await load([task,{...other,a:start+1200,b:start+1202},{...fixed,a:start+2500}]);
+    await fit();await p.click('#segmentNext');await settle(p);
+    const oldRange=await range();
+    await locate(task.title);
+    assert.ok(await p.isHidden('#segments'));
+    await press('Enter');
+    await p.fill('#to','2037-05-05');await p.fill('#from','2037-05-03');await press('Control+Enter');
+    await p.click('#searchBack');await settle(p);
+    assert.equal(await p.inputValue('#segmentPicker'),'1');
+    assert.equal(await range(),oldRange);
+    assert.equal(await p.getAttribute('.tag','data-key'),'other');
+    await press('Control+z');await clean();
+
+    // 搜索期间删除原本单独查看的项目，不恢复已删除数据，也不意外展开所有隐藏列。
+    await load();await config('p1');await act('solo');
+    await locate(other.title);await config('p1');await act('delete');await act('confirm');
+    await p.setViewportSize({width:320,height:720});
+    await p.click('#searchBack');await settle(p);
+    assert.equal(await p.locator('.lane:not(.folded)').count(),1);
+    assert.equal(await p.locator('.lane[data-p=p1]').count(),0);
+    assert.deepEqual((await download()).items,[other]);
+    await press('Control+z');await clean();
+
     // 分段留白中露出上一段的任务时，仍滚到本段目标所在列。
     await p.setViewportSize({width:410,height:720});
     await load();
@@ -139,6 +167,13 @@ async function test(channel) {
     await fit();await p.click('#segmentNext');await settle(p);
     const target = await p.locator('.tag[data-key="other"]').boundingBox();
     assert.ok(target.x>=84&&target.x+target.width<=399);
+    // 日期上界让末段的留白全部落在左侧，返回时仍以末段实际内容定位。
+    const endDay=Date.UTC(9999,11,31)/86400000;
+    await load([{...task,a:endDay-days,b:endDay}]);
+    await fit();await p.click('#segmentNext');await settle(p);
+    assert.equal(await p.inputValue('#segmentPicker'),'2');
+    await locate(task.title);await p.click('#searchBack');await settle(p);
+    assert.equal(await p.inputValue('#segmentPicker'),'2');
     await load([]);await fit();await clean();
     assert.equal(await p.isVisible('.empty'),true);
 

@@ -11,7 +11,7 @@ const items = [
   node('搭建','p0',-2,{b:start+4000,status:'进行中'}),
   node('灯光','p0',4,{parent:'搭建',follow:false,critical:true}),
   node('排练','p1',0),node('路牌','p2',6),node('招募','p3',1,{status:'已完成'}),
-  node('付尾款','p5',3),node('回访','p0',29),node('范围外','p1',30)
+  node('付尾款','p5',3),node('回访','p0',29),node('范围外','p1',30,{status:'已完成'})
 ];
 async function test(channel) {
   const browser = await chromium.launch({channel,headless:true});
@@ -175,6 +175,19 @@ async function test(channel) {
     assert.equal(await p.locator('.lane.folded').count(),1);
     assert.ok(await p.isVisible('#clearFilter'));
     assert.ok(await p.isDisabled('#undo'));
+
+    // 查找临时展开「节目」并清除筛选。返回后，实际下载也应只含原日期范围内的两列。
+    await p.keyboard.press('Control+k');await p.fill('#searchInput','范围外');await p.keyboard.press('Enter');
+    assert.ok(await p.isHidden('#clearFilter'));
+    await open();assert.deepEqual(await selected(),['p0','p1']);
+    assert.match(await labels(),/节目.*范围外/);await esc();
+    await p.click('#searchBack');await open();
+    assert.deepEqual(await selected(),['p0','p5']);
+    const restored=await sheets();
+    assert.equal(restored.length,1);
+    assert.match(restored[0],/2026-12-28.*2027-01-03.*场地.*灯光.*结算.*付尾款/);
+    assert.doesNotMatch(restored[0],/节目|排练|范围外|回访|物料|路牌|招募/);
+    await esc();
 
     // 320px 下八个项目只有六个匹配。切换日期和选择范围均不影响甘特图本身。
     const eight=Array.from({length:8},(_,i)=>({id:'p'+i,name:'展区'+i}));

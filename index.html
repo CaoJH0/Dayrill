@@ -39,6 +39,14 @@ header{min-height:76px;flex-wrap:wrap;border-bottom:1px solid var(--edge);gap:6p
 #clearFilter{font-size:13px;gap:4px;padding:5px 8px;margin-right:4px;flex-direction:row-reverse}
 #clearFilter svg{width:15px;height:15px}
 #clearFilter:hover{background:#dbece4;color:var(--ink)}
+#searchTrail{display:flex;align-items:center;gap:10px;min-height:36px;border-bottom:1px solid var(--edge);color:var(--muted);font-size:13px}
+#searchTrail button{font-size:13px;padding:5px 7px;height:29px}
+#searchBack{color:var(--accent);font-weight:550;background:#eaf4ef}
+#searchBack:hover{background:#dbece4}
+#searchBack svg{transform:rotate(-90deg)}
+#backRange{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
+#dismissBack{margin-left:auto;width:29px}
+@media(max-width:500px){#searchTrail{gap:6px;font-size:12px}#backRange span{display:none}}
 #filterOptions button{width:100%;justify-content:space-between;padding:9px;color:var(--ink)}
 #filterOptions [aria-pressed=true]{color:var(--accent);background:#ebf5ef;font-weight:600}
 #filterOptions small{font-weight:400;font-size:12px;color:var(--muted)}
@@ -409,6 +417,11 @@ button.danger:hover:not(:disabled){color:#a53212;background:#fff0e9}
       <button class="primary" id="new" data-icon="plus">新建</button>
     </section>
   </header>
+  <nav id="searchTrail" aria-label="查找前的视图" hidden>
+    <button id="searchBack" data-icon="up">返回查找前</button>
+    <span id="backRange"></span>
+    <button id="dismissBack" class="ico" data-icon="close" title="留在当前视图" aria-label="留在当前视图，关闭返回入口"></button>
+  </nav>
   <nav id="segments" aria-label="分段浏览排期" hidden>
     <button id="segmentPrev" data-icon="up" title="上一段" aria-label="上一段"><span>上一段</span></button>
     <span id="segmentChoice"></span>
@@ -2309,7 +2322,7 @@ function storagePanel(){
 function help(){
   showCard(head('操作说明')+'<div class="helptext">'+
     '<p><b>新建与编辑</b>　单击空白处添加节点，上下拖动创建持续任务。单击条目或按回车编辑，点击卡片外部提交，Esc 取消。用键盘提交或取消后，焦点回到原条目或项目标题。Ctrl + Z 撤销，Ctrl + Shift + Z 重做。</p>'+
-    '<p><b>搜索与筛选</b>　按 Ctrl + K 搜索名称和备注。用上下键选择，Home 和 End 跳到首条和末条，回车定位。点击筛选条件旁的 × 恢复原视图。勾选「关键节点」后，节点以菱形显示。</p>'+
+    '<p><b>搜索与筛选</b>　按 Ctrl + K 搜索名称和备注。用上下键选择，Home 和 End 跳到首条和末条，回车定位。连续查找后可点「返回查找前」恢复最初视图，点旁边的 × 留在当前位置。点击筛选条件旁的 × 清除筛选。</p>'+
     '<p><b>复制任务</b>　Ctrl + D 复制最近用鼠标指向或用键盘聚焦的任务。在卡片中点「复制」可带上刚填的内容和全部关联节点，原任务保持不变。</p>'+
     '<p><b>密集排期</b>　名称旁的「+数字」表示此处还有其他安排。单击可逐项查看、编辑或放大这一段。任务线与节点仍按原日期显示。</p>'+
     '<p><b>关联节点</b>　打开任务，选择“添加节点”。关闭“跟随任务移动”可固定日期。超出任务范围时，细虚线会保留关联。单击数字可逐项编辑。</p>'+
@@ -2345,18 +2358,21 @@ function filterMenu(){
     '<p class="minor divide">统计已展开项目的全部日期。未来七天含今天，持续任务与这七天有交集就会显示。</p>',
     hook($('filter')),{act:id=>{closeCard();setFilter(id==='all'?'':id)}});
 }
-function setFilter(mode,redraw=true){
-  if(beforeFilter){
-    ({start,span,months}=beforeFilter);
-    step=(viewH-24)/span;
-  }else filterScroll=scroller.scrollLeft;
-  beforeFilter=mode?dates():null;
+function displayFilter(mode){
   filterMode=mode;
   const button=$('clearFilter'),label=mode?filters[mode][0]:'';
   $('filter').setAttribute('aria-pressed',String(!!mode));
   button.hidden=!mode;
   button.querySelector('span').textContent=label;
   button.setAttribute('aria-label','清除筛选　'+label);
+}
+function setFilter(mode,redraw=true){
+  if(beforeFilter){
+    ({start,span,months}=beforeFilter);
+    step=(viewH-24)/span;
+  }else filterScroll=scroller.scrollLeft;
+  beforeFilter=mode?dates():null;
+  displayFilter(mode);
   if(mode==='week'){start=today;months=0;span=7;normalize()}
   else if(mode)showNearest(model.items.filter(o=>expanded(o.p)&&matchesFilter(o)));
   if(!redraw)return;
@@ -2411,6 +2427,66 @@ function revealProject(id){
   showNearest(items.filter(matchesFilter));
   render();seeProject(id);highlight([heads.children[columnIndex(id)].querySelector('.name')]);
 }
+// 搜索只暂存一个出发视图。不给排期、历史或文件增加副本。
+let searchOrigin=null;
+function captureSearchView(){
+  const left=ruler.getBoundingClientRect().right,right=scroller.getBoundingClientRect().right;
+  const visible=[];
+  for(const head of heads.children){
+    if(head.classList.contains('folded'))continue;
+    const r=head.getBoundingClientRect(),width=Math.min(right,r.right)-Math.max(left,r.left);
+    if(width>0)visible.push({id:head.dataset.p,offset:r.left-left,width,full:r.width});
+  }
+  // 用原先可见面积最大的项目定位，列宽、顺序或屏幕尺寸变化时也能找回对照列。
+  visible.sort((a,b)=>b.width-a.width);
+  const range=segments?.count?segments.range(segments.index):null;
+  return {...dates(),filterMode,beforeFilter,filterScroll,views:new Map(projectViews),
+    scroll:scroller.scrollLeft,viewport:right-left,visible,size:segments?.size,
+    segmentDay:range?Math.floor((range.a+range.b)/2):null};
+}
+function locateSearchResult(o){
+  const origin=searchOrigin||captureSearchView();
+  if(o.p)revealItem(o.id);else revealProject(o.id);
+  if(searchOrigin||origin.start===start&&origin.span===span&&origin.months===months&&
+    origin.filterMode===filterMode&&origin.views.size===projectViews.size&&origin.scroll===scroller.scrollLeft)return;
+  searchOrigin=origin;
+  const first=iso(Math.floor(origin.start+1e-6)),last=iso(Math.ceil(origin.start+origin.span-1e-6)-1);
+  const context=$('backRange'),filter=origin.filterMode?' · '+filters[origin.filterMode][0]:'';
+  context.innerHTML=first+'<span> 至 '+last+'</span>'+filter;
+  context.title=context.textContent;
+  $('searchTrail').hidden=false;
+}
+function finishSearchVisit(restore){
+  const origin=searchOrigin;
+  if(!origin||drag||active)return;
+  searchOrigin=null;$('searchTrail').hidden=true;
+  $('search').focus({preventScroll:true});
+  if(!restore)return;
+  exitSegments();
+  ({start,span,months,beforeFilter,filterScroll}=origin);
+  displayFilter(origin.filterMode);
+  projectViews.clear();
+  for(const [id,mode] of origin.views)if(getProject(id))projectViews.set(id,mode);
+  if(projectViews.size===model.projects.length){
+    const fallback=model.projects.find(p=>projectViews.get(p.id)==='fold')||model.projects[0];
+    projectViews.delete(fallback.id);
+  }
+  if(origin.segmentDay!=null&&model.items.length){
+    // 期间可能增删、改期。重新计算分段，按原日期找回最近的有效段。
+    buildSegments(origin.size);
+    showSegment(segments.nearest(origin.segmentDay));
+  }else render();
+  const anchor=origin.visible.find(col=>expanded(col.id)&&getProject(col.id));
+  if(anchor){
+    const head=heads.children[columnIndex(anchor.id)],left=ruler.getBoundingClientRect().right;
+    const r=head.getBoundingClientRect(),available=scroller.getBoundingClientRect().right-left;
+    const offset=available===origin.viewport&&r.width===anchor.full?anchor.offset:
+      clamp(anchor.offset,Math.min(0,available-r.width),Math.max(0,available-r.width));
+    scroller.scrollLeft+=r.left-left-offset;
+  }else scroller.scrollLeft=origin.scroll;
+}
+$('searchBack').onclick=()=>finishSearchVisit(true);
+$('dismissBack').onclick=()=>finishSearchVisit(false);
 function openSearch(origin=$('search')){
   showCard(head('搜索排期')+
     '<input id="searchInput" role="combobox" aria-label="搜索排期" aria-controls="searchResults" aria-autocomplete="list" aria-expanded="false" placeholder="项目名、任务名、节点名或备注" autocomplete="off">'+
@@ -2424,7 +2500,7 @@ function openSearch(origin=$('search')){
   function choose(i){
     const o=hits[i]?.o;if(!o)return;
     closeCard();
-    if(o.p)revealItem(o.id);else revealProject(o.id);
+    locateSearchResult(o);
   }
   function snippet(text,i){
     if(i<0)return esc(text);

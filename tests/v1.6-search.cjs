@@ -23,7 +23,8 @@ async function test(channel){
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
     const url='https://dayrill.test/';
-    await page.route(url,r=>r.fulfill({contentType:'text/html;charset=utf-8',body:fixture}));
+    let source=fixture;
+    await page.route(url,r=>r.fulfill({contentType:'text/html;charset=utf-8',body:source}));
     await page.goto(url);
     const press=key=>page.keyboard.press(key);
     const input=page.locator('#searchInput'),list=page.locator('#searchResults');
@@ -99,8 +100,57 @@ async function test(channel){
     assert.equal(await input.getAttribute('aria-expanded'),'false');
     assert.equal(await input.getAttribute('aria-activedescendant'),null);
     assert.equal(await list.locator('[role=option]').count(),0);
+
+    // 先查隐藏的项目，再查折叠列中的远期节点。两次定位后仍能回到第一次查找前。
+    const {start}=data.plan.view;
+    const point=(p,title,day,status='进行中')=>({id:'n'+p,p,title,a:start+day,status,note:''});
+    const plan={projects:data.plan.projects.slice(0,4),view:{start:start-30,span:14,months:0},
+      items:[point('p0','搭建',1),point('p1','退还押金',365,'已完成'),
+        point('p2','排练',3),point('p3','归档',200,'已完成')]};
+    source=html.replace(raw,()=>JSON.stringify({...data,plan}));
+    const locate=async text=>{await press('Control+k');await input.fill(text);await press('Enter')};
+    const view=()=>page.evaluate(()=>({
+      range:document.querySelector('#range').title,left:document.querySelector('#scroller').scrollLeft,
+      filter:document.querySelector('#clearFilter:not([hidden])')?.innerText,
+      columns:Array.from(document.querySelectorAll('.lane'),el=>[el.dataset.p,el.classList.contains('folded')])
+    }));
+    for(const width of [320,1440]){
+      await page.setViewportSize({width,height:width===320?660:900});await page.goto(url);
+      await page.click('#projectView');
+      await page.locator('.projectRow[data-p=p3] input').uncheck();
+      await page.click('.projectRow[data-p=p1] .fold-toggle');await page.click('[data-act=done]');
+      const original=await view();
+      await page.click('#filter');await page.click('#filterOptions [data-act=doing]');
+      await page.locator('#scroller').evaluate(el=>el.scrollLeft=el.scrollWidth);
+      const before=await view();
+      assert.notEqual(before.range,original.range);
+      if(width===320)assert.ok(before.left>0);
+      await locate('项目 4');
+      assert.ok(await page.isVisible('#searchBack'));
+      assert.ok(await page.isHidden('#clearFilter'));
+      await locate('退还押金');await press('Enter');
+      await page.fill('#note','押金收讫');await press('Control+Enter');
+      await page.focus('#searchBack');await press('Enter');
+      assert.ok(await page.isHidden('#searchBack'));
+      assert.ok(await page.isVisible('button:focus'));
+      assert.deepEqual(await view(),before);
+      await press('Control+k');await input.fill('押金收讫');
+      assert.match(await status(),/共 1 条/);await press('Escape');
+      await press('Control+z');assert.ok(await page.isDisabled('#undo'));
+      assert.doesNotMatch(await page.innerText('#storage'),/未保存/);
+      await locate('退还押金');await page.click('#searchBack');
+      assert.deepEqual(await view(),before);
+      assert.ok(await page.isEnabled('#redo'),'纯查找和返回须保留重做');
+      await page.click('#clearFilter');assert.deepEqual(await view(),original);
+      await locate('归档');
+      const found=await view();
+      await page.click('#dismissBack');
+      assert.ok(await page.isHidden('#searchBack'));assert.deepEqual(await view(),found);
+      await locate('退还押金');await page.click('#searchBack');
+      assert.deepEqual(await view(),found,'关闭返回入口后，下一次查找应从当前位置出发');
+    }
     assert.deepEqual(errors,[]);
-    console.log(channel,'通过 2500 条搜索结果、连续滚动、键盘首尾、辅助信息和中文备注定位检查');
+    console.log(channel,'通过 2500 条搜索结果、连续滚动、键盘首尾、中文备注定位和查找后返回原视图检查');
   }finally{await browser.close()}
 }
 (async()=>{
