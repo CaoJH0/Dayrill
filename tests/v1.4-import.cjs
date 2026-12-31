@@ -165,6 +165,8 @@ async function test(channel) {
     await p.click('#importPlan');
     assert.ok(await p.isDisabled('#importConfirm'));
     await preview();
+    assert.ok(await p.isHidden('#importApply')&&await p.isDisabled('#importApply'));
+    assert.match(await p.innerText('#importInfo'),/空白模板/);
     assert.match(await p.innerText('#importSummary'),/2.*项目.*1.*任务.*3.*节点/);
     const details = p.locator('#importProjects details').first();
     const articles = details.locator('article');
@@ -272,6 +274,55 @@ async function test(channel) {
     assert.ok(await p.isDisabled('#undo'));
     assert.doesNotMatch(await p.innerText('#storage'),/未保存/);
 
+    // 当前页已撤销至五个默认空项目。预览或换选失效文件不应破坏重做记录。
+    await p.click('#importPlan');await preview(sample);
+    assert.equal(await p.innerText('#importSource'),'旧排期.html');
+    assert.match(await p.innerText('#importTarget'),/仅本页/);
+    assert.equal(await p.innerText('#importApply'),'导入到本页');
+    assert.ok(await p.isEnabled('#importApply'));
+    await choose(block({...file,plan:bad}));
+    await p.waitForSelector('#importError:visible');
+    assert.match(await p.innerText('#importError'),/第 205 项安排/);
+    assert.ok(await p.isHidden('#importPreview')&&await p.isDisabled('#importApply'));
+    await p.keyboard.press('Escape');
+    assert.ok(await p.isEnabled('#redo')&&await p.isDisabled('#undo'));
+
+    // 只预览第一页，确认后所有项目及未展开的 105 项也必须存在。
+    const count=downloads.length;
+    await p.setViewportSize({width:320,height:660});
+    await p.click('#importPlan');await preview(sample);await expandFirst();
+    assert.equal(await articles.count(),100);
+    assert.ok(await p.locator('#pop').evaluate(el=>el.scrollWidth<=el.clientWidth&&el.scrollHeight<=el.clientHeight+1));
+    await p.click('#importApply');
+    await p.setViewportSize({width:1280,height:720});
+    assert.ok(await p.isHidden('#pop')&&await p.isDisabled('#redo'));
+    assert.equal(await p.locator('.colhead').count(),2);
+    assert.match(await p.innerText('#storage'),/未保存/);
+    assert.equal(downloads.length,count);
+    assert.deepEqual(record(await download('#download')).plan,mixed);
+    await p.click('#importPlan');await preview(sample);
+    assert.ok(await p.isHidden('#importApply')&&await p.isDisabled('#importApply'));
+    await p.keyboard.press('Escape');
+    await p.click('#undo');assert.equal(await p.locator('.colhead').count(),5);
+    await p.click('#redo');assert.deepEqual(record(await download('#download')).plan,mixed);
+    await p.click('#undo');
+
+    // 仅视图损坏时可确认改用默认视图。换选文件必须清除上次的确认。
+    await p.click('#importPlan');await choose(broken);await p.waitForSelector('#useDefaultView');
+    assert.ok(await p.isDisabled('#importApply')&&await p.isVisible('#importPreview'));
+    await p.check('#useDefaultView');assert.ok(await p.isEnabled('#importApply'));
+    await preview();await choose(broken);await p.waitForSelector('#useDefaultView');
+    assert.ok(!await p.isChecked('#useDefaultView')&&await p.isDisabled('#importApply'));
+    await p.check('#useDefaultView');await p.click('#importApply');
+    const restored=record(await download('#download')).plan;
+    assert.equal(restored.view.months,3);
+    assert.deepEqual({...restored,view:null},repaired);
+    await p.click('#undo');
+    await p.click('#importPlan');await preview(legacy);
+    await p.click('#importApply');
+    assert.equal(await p.evaluate(()=>!!window.legacyRan),false);
+    assert.deepEqual(record(await download('#download')).plan,plan);
+
     // 核对升级副本的编辑字段及外部资源隔离。
     await copy.click('.point[data-key="fixed"]');
     assert.equal(await copy.isChecked('#follow'),false);
@@ -283,7 +334,7 @@ async function test(channel) {
     await checkDirect(ctx,repair);
     assert.deepEqual(requests,[]);
     assert.deepEqual(errors,[]);
-    console.log(channel,'通过直接打开与导入校验、按需分页、异常停止关联、原排期隔离、视图修复及升级副本重开检查');
+    console.log(channel,'通过空白模板直接导入、205 项完整性、异常拦截、原排期隔离、视图修复及升级副本重开检查');
   } finally {await browser.close()}
 }
 (async()=>{

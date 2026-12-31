@@ -201,10 +201,11 @@ async function test(channel) {
     await checkPendingWrite(ctx);
     await checkReadback(ctx);
     await checkFirstOpen(ctx);
+    await checkTemplateImport(ctx);
     await checkSavedCopy(ctx);
     await checkManualDownload(ctx);
     assert.deepEqual(errors,[]);
-    console.log(channel,'通过首次选择、只读、另存和恢复授权、列宽与排序、密集排期、草稿保护、拖动、撤销、旧字段保留、异步保存与写后核对检查');
+    console.log(channel,'通过模板导入与保存目标隔离、首次选择、只读、另存和恢复授权、列宽与排序、密集排期、草稿保护、拖动、撤销、旧字段保留、异步保存与写后核对检查');
   } finally {
     await browser.close();
   }
@@ -263,6 +264,15 @@ async function checkFirstOpen(ctx){
   assert.ok(await p.isHidden('#saveChoice')&&await p.isHidden('#new'));
   await p.click('#storage');await waitStatus('已保存');
   assert.deepEqual(await p.evaluate(()=>[picks,requests]),[0,1]);
+  // 从只读导入卡片恢复同一文件的权限，也不应要求重新选取。
+  await p.reload();await waitStatus('恢复自动保存');
+  await p.click('#importPlan');await p.click('#importSave');
+  assert.match(await p.innerText('#saveOriginal'),/恢复写入权限/);
+  await p.click('#saveOriginal');await waitStatus('已保存');
+  await p.waitForSelector('#importApply:visible');
+  assert.equal(await p.innerText('#importTarget'),'index.html');
+  assert.deepEqual(await p.evaluate(()=>[picks,requests]),[0,1]);
+  await p.keyboard.press('Escape');
   await p.evaluate(()=>sessionStorage.testPermission='granted');
   await p.reload();await waitStatus('已保存');
   assert.ok(await p.isHidden('#saveChoice'));
@@ -281,6 +291,97 @@ async function checkFirstOpen(ctx){
   await p.evaluate(()=>delete sessionStorage.mismatch);await p.reload();await waitStatus('已保存');
   await p.click('#storage');await p.click('[data-act=disconnect]');await waitStatus('只读');
   await p.close();
+}
+
+// 用不同的文件标识和版本号验证导入只取排期。所有选择器和磁盘均在浏览器内模拟。
+async function checkTemplateImport(ctx){
+  const projects=[{id:'p1',name:'舞台'},{id:'p2',name:'灯光'}];
+  const plan={projects,items:legacyItems,view:{start,span:30,months:0}};
+  const old=html.replace(raw,()=>JSON.stringify({...JSON.parse(raw),id:'legacy',version:87,plan}))
+    .replace('<script id="gantt-js">','<script id="gantt-js">window.oldProgramRan=true;');
+  for(const mode of ['original','new','writeError','conflict']){
+    const p=await ctx.newPage(),downloads=[];
+    p.on('download',d=>downloads.push(d.suggestedFilename()));
+    const target=mode==='new'?1:0;
+    const source=html.replace(raw,()=>JSON.stringify({...JSON.parse(raw),id:'blank-'+mode,version:3}));
+    await p.addInitScript(({source,initial,mode})=>{
+      document.addEventListener('DOMContentLoaded',()=>{
+        document.getElementById('plan-data').textContent=initial;
+      },{once:true,capture:true});
+      window.disks=[source,''];window.writes=[];window.picks=0;
+      window.fail=mode==='writeError';
+      const file=i=>({
+        name:i?'春季排期.html':'index.html',
+        async queryPermission(){return 'granted'},
+        async getFile(){return new Blob([disks[i]])},
+        async createWritable(){
+          if(window.fail)throw new DOMException('文件被占用','NoModificationAllowedError');
+          return {async write(text){this.text=text},async close(){writes.push(i);disks[i]=this.text}};
+        }
+      });
+      window.showOpenFilePicker=async()=>{picks++;return [file(0)]};
+      window.showSaveFilePicker=async()=>{picks++;return file(1)};
+    },{source,initial:record(source),mode});
+    const saved=()=>p.waitForFunction(()=>document.getElementById('storage').textContent.startsWith('已保存'));
+    const disk=async()=>JSON.parse(record(await p.evaluate(i=>disks[i],target)));
+    const preview=async()=>{
+      await p.click('#importPlan');
+      await p.setInputFiles('#importFile',{name:'旧排期.html',mimeType:'text/html',buffer:Buffer.from(old)});
+      await p.waitForSelector('#importPreview');
+    };
+    await p.goto(pathToFileURL(entry).href);
+    if(mode==='new'){
+      await p.click('#closeChoice');await preview();
+      assert.ok(await p.isHidden('#importApply')&&await p.isDisabled('#importApply'));
+      await p.locator('#importProjects summary').first().click();
+      await p.click('#importSave');await p.keyboard.press('Escape');
+      assert.ok(await p.isVisible('#importPreview')&&await p.isHidden('#importApply'));
+      await p.click('#importSave');await p.click('#saveNew');await saved();
+      await p.waitForSelector('#importApply:enabled');
+      assert.ok(await p.isVisible('#importProjects article'));
+      assert.equal(await p.innerText('#importTarget'),'春季排期.html');
+    }else{
+      await p.click('#saveOriginal');await saved();await preview();
+      assert.equal(await p.innerText('#importTarget'),'index.html');
+      await p.keyboard.press('Escape');await preview();
+    }
+    const blank=await disk(),baseWrites=target?[1]:[];
+    assert.equal(blank.plan.items.length,0);
+    assert.deepEqual(await p.evaluate(()=>writes),baseWrites);
+    const originalFile=await p.locator('#importFile').evaluateHandle(el=>el.files[0]);
+    if(mode==='conflict')await p.evaluate(()=>disks[0]+='<!-- 外部更新 -->');
+    await p.click('#importApply');
+    assert.equal(await p.locator('.name').count(),2);
+    assert.equal(await originalFile.evaluate(f=>f.text()),old);
+    assert.deepEqual(downloads,[]);
+    if(mode==='conflict'||mode==='writeError'){
+      await p.waitForFunction(()=>document.getElementById('storage').textContent.includes('未保存'));
+      assert.ok(await guarded(p));
+      assert.deepEqual(await p.evaluate(()=>writes),[]);
+      if(mode==='conflict'){
+        assert.match(await p.innerText('#storage'),/冲突/);
+        assert.equal(await p.evaluate(()=>disks[0]),source+'<!-- 外部更新 -->');
+        const [backup]=await Promise.all([p.waitForEvent('download'),p.click('#download')]);
+        assert.deepEqual(JSON.parse(record(fs.readFileSync(await backup.path(),'utf8'))).plan,plan);
+        await backup.delete();await p.close();continue;
+      }
+      await p.evaluate(()=>window.fail=false);
+      await p.click('#storage');await p.click('[data-act=retry]');
+    }
+    await saved();
+    const loaded=await disk();
+    assert.equal(loaded.id,blank.id);assert.equal(loaded.version,blank.version+1);
+    assert.deepEqual(loaded.plan,plan);
+    assert.ok(!await p.evaluate(i=>disks[i].includes('window.oldProgramRan=true'),target));
+    await p.click('#undo');await saved();assert.deepEqual((await disk()).plan.projects,blank.plan.projects);
+    await p.click('#redo');await saved();assert.deepEqual((await disk()).plan,plan);
+    await p.click('.point[data-key=n]');await p.fill('#title','试灯');await p.press('#title','Enter');await saved();
+    assert.equal((await disk()).plan.items[1].title,'试灯');
+    assert.deepEqual(await p.evaluate(()=>writes),[...baseWrites,target,target,target,target]);
+    if(target)assert.equal(await p.evaluate(()=>disks[0]),source);
+    assert.deepEqual(downloads,[]);assert.equal(await p.evaluate(()=>picks),1);
+    assert.equal(await guarded(p),false);await p.close();
+  }
 }
 
 async function checkSavedCopy(ctx){

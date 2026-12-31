@@ -321,11 +321,33 @@ button.danger:hover:not(:disabled){color:#a53212;background:#fff0e9}
 #startupPanel{width:min(448px,calc(100vw - 40px));margin:clamp(32px,16vh,160px) auto;line-height:1.75}
 #startupPanel h1{margin:8px 0 12px;font-size:23px;font-weight:600}
 #startupPanel .primary{margin-top:8px}
-#pop:has(#importFile){width:min(446px,calc(100vw - 24px))}
-#importFile{padding:5px;font-size:13px;color:var(--muted)}
-#importFile::file-selector-button{padding:5px 9px;border:0;border-radius:5px;background:var(--light);color:var(--accent);font:inherit;cursor:pointer}
+#pop:has(#importFile){width:min(456px,calc(100vw - 24px));display:flex;flex-direction:column}
+#pop:has(#importFile)>:not(#importPreview){flex:none}
+#pop #importInfo{margin-top:0}
+#importRoute{border:1px solid var(--edge);border-radius:9px;font-size:13px}
+#importRoute>*{display:flex;align-items:baseline;gap:12px;padding:10px 12px}
+#importRoute small{color:var(--muted);font-size:13px;flex:none}
+#importRoute label{position:relative;border-radius:9px 9px 0 0}
+#importRoute label:hover{background:var(--light)}
+#importRoute label:focus-within{outline:2px solid var(--bar);outline-offset:1px}
+#importRoute b{margin-left:auto;color:var(--accent);font-weight:550;flex:none}
+#importRoute div{border-top:1px solid var(--edge);background:var(--light);color:var(--accent);border-radius:0 0 9px 9px}
+#importFile{position:absolute;inset:0;width:100%;height:100%;cursor:pointer;opacity:0}
+#importFile::file-selector-button{cursor:pointer}
+#importSource,#importTarget{min-width:0;overflow-wrap:anywhere}
+#importActions{flex-wrap:wrap;justify-content:flex-end}
+#importActions .mini{padding-inline:0}
+#importActions svg{width:15px;height:15px}
+#importActions .mini svg{display:none}
+@media(max-width:410px){
+ #pop:has(#importFile){padding:14px}
+ #importRoute>*{gap:8px;padding:9px}
+ #importActions button{font-size:13px;padding-inline:7px}
+}
+#importPreview{display:flex;flex-direction:column;min-height:138px}
+#importPreview>:not(#importProjects){flex:none}
 #importSummary{font-weight:550;color:var(--ink)}
-#importProjects{margin-top:8px;max-height:clamp(100px,100dvh - 330px,330px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+#importProjects{margin-top:8px;max-height:330px;min-height:52px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
 #importProjects summary{cursor:pointer;color:var(--accent);font-weight:550;padding:6px 0;border-top:1px solid var(--edge)}
 #importProjects .pager{position:sticky;top:0;display:flex;align-items:center;justify-content:space-between;background:var(--light);border-radius:6px;padding:3px;margin-bottom:5px;font-size:12px;font-variant-numeric:tabular-nums}
 #importProjects .pager button{padding:5px 7px}
@@ -500,7 +522,7 @@ button.danger:hover:not(:disabled){color:#a53212;background:#fff0e9}
     <div class="usage">滚轮浏览<span>·</span>Ctrl + 滚轮缩放</div>
     <button id="restoreProjects" data-icon="columns" hidden>恢复全部项目<span></span></button>
     <div class="fileActions">
-      <button id="importPlan" data-icon="import" aria-haspopup="dialog" title="导入旧版排期，生成新版副本">导入</button>
+      <button id="importPlan" data-icon="import" aria-haspopup="dialog" title="导入旧排期到新版空白模板">导入</button>
       <button id="exportPlan" data-icon="share" aria-haspopup="dialog" title="预览并导出 PNG 或 PDF">导出</button>
       <button id="download" data-icon="download" title="下载带当前数据的独立 HTML，不切换保存目标">下载副本</button>
     </div>
@@ -515,7 +537,7 @@ button.danger:hover:not(:disabled){color:#a53212;background:#fff0e9}
   <p id="currentFile"></p>
   <button id="saveOriginal" class="save-option" autofocus>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M3 13v5a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5"/></svg>
-    <span><b>自动保存到原文件</b><small>将上面的 HTML 文件拖到这里，或点击选择。</small></span>
+    <span><b>自动保存到原文件</b><small></small></span>
   </button>
   <button id="saveNew" class="save-option">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8l5 5v4m-6-9v6h6m0 6v7m-3.5-3.5h7"/></svg>
@@ -890,14 +912,15 @@ function applyModel(next,target,dateMove){
   const datesChanged=count!==model.items.length||before?.a!==after?.a||before?.b!==after?.b;
   return {project:local?after.p:'',segmented:segments&&datesChanged,after,before};
 }
-function commit(next,reveal,{highlight=false,dateMove=null,target=reveal?.id}={}){
+function commit(next,reveal,{highlight=false,dateMove=null,target=reveal?.id,importViews}={}){
   if(readOnly)return false;
-  undoStack.push({model,dateMove,target});
+  undoStack.push({model,dateMove,target,importViews});
   if(undoStack.length>80)undoStack.shift();
   redoStack.length=0;
   if(reveal)projectViews.delete(reveal.p);
   const change=applyModel(next,target,dateMove);
-  if(change.segmented)refreshSegments(change);
+  if(importViews)restoreImportView(importViews.after);
+  else if(change.segmented)refreshSegments(change);
   else if(highlight)revealItem(reveal.id);
   else{
     if(!segments&&reveal&&matchesFilter(reveal)&&!inView(reveal.a)&&(!task(reveal)||reveal.b<start||reveal.a>=start+span))goTo(reveal.a,false);
@@ -909,13 +932,14 @@ function commit(next,reveal,{highlight=false,dateMove=null,target=reveal?.id}={}
 }
 function restoreHistory(from,to,message){
   if(readOnly||!from.length||drag||active)return;
-  const entry=from.pop(),{dateMove,target}=entry;
-  to.push({model,dateMove,target});
+  const entry=from.pop(),{dateMove,target,importViews}=entry;
+  to.push({model,dateMove,target,importViews});
   const change=applyModel(entry.model,target,dateMove);
   // 跨屏改期时，撤销回到抓取日，重做回到落点。普通编辑不干扰当前视图。
   const item=dateMove&&change.after;
   const locate=item&&expanded(item.p)&&matchesFilter(item)&&filterMode!=='week';
-  if(change.segmented)refreshSegments(change);
+  if(importViews)restoreImportView(from===undoStack?importViews.before:importViews.after);
+  else if(change.segmented)refreshSegments(change);
   else{
     if(locate)({start,span,months}=from===undoStack?dateMove.before:dateMove.after);
     render(null,change.project);
@@ -2413,7 +2437,7 @@ function parsePlanData(raw){
     if(!Number.isFinite(span)||span<5||span>730)viewError='显示天数';
     else if(!Number.isFinite(start)||start<minDay||start>maxDay+1-span)viewError='起止日期';
     else if(![0,1,3,6,12].includes(months))viewError='月份设置';
-    if(viewError)viewError='时间视图的'+viewError+'无效。修复副本会保留全部项目和安排，默认显示从当月开始的三个月。';
+    if(viewError)viewError='时间视图的'+viewError+'无效。可保留全部项目和安排，改用从本月开始的三个月视图。';
   }
   return {file,viewError};
 }
@@ -2451,7 +2475,7 @@ function importPreview(preview,{projects,items}){
   const list=projects.map(p=>'<details><summary>'+esc(p.name)+' · '+rows.get(p.id).length+' 项安排</summary></details>').join('');
   preview.innerHTML='<div id="importSummary">'+summary+'</div><div class="minor">'+range+'　展开项目核对详情</div>'+
     '<div id="importProjects" class="minor">'+list+'</div>';
-  // 文件已完整校验。仅分页展示，不裁剪用于生成升级副本的 plan。
+  // 只分页展示，直接导入和独立下载都使用已校验的完整排期。
   const container=$('importProjects');
   for(const [i,details] of [...container.children].entries()){
     const group=rows.get(projects[i].id);
@@ -2485,43 +2509,119 @@ function importPreview(preview,{projects,items}){
     };
   }
 }
+// 依据完整数据判断。隐藏列、没有筛选结果或日期范围内没有安排都不能放宽限制。
+function blankTemplate(plan){
+  const names=['项目一','项目二','项目三','项目四','项目五'];
+  return !plan.items.length&&plan.projects.length===names.length&&
+    plan.projects.every((p,i)=>p.id==='p'+(i+1)&&p.name===names[i]);
+}
+function restoreImportView(origin){
+  focusId=copyKey=locatedId='';
+  clearTimeout(highlightTimer);
+  setSearchOrigin(origin.search||null);
+  restoreBoardView(origin);
+}
+function importPlan({projects,items,view}){
+  if(readOnly||!blankTemplate(model))return;
+  // 历史保留当前模板的视图。旧文件仅提供项目、安排和日期，不接管文件标识或程序。
+  const before={...captureSearchView(),search:searchOrigin};
+  const from=first(today);
+  const after=view?{start:view.start,span:view.span,months:view.months}:{start:from,span:shift(from,3)-from,months:3};
+  closeCard();
+  commit({projects,items},null,{importViews:{before,after}});
+  notify('已载入 '+projects.length+' 个项目、'+items.length+' 条安排。'+
+    (files.status().linked?'可按 Ctrl + Z 撤销。':'关闭前请下载副本。'));
+}
 function openImport(){
-  let plan=null;
-  showCard(head('导入旧版排期')+
-    '<p class="helptext">选择旧版 HTML，核对后下载使用新版日溪的独立副本。源文件和当前排期都会保留。</p>'+
-    '<input id="importFile" type="file" accept=".html,.htm,text/html" aria-label="选择旧版排期文件">'+
+  let plan=null,viewError='';
+  showCard(head('导入旧排期')+
+    '<p class="helptext" id="importInfo"></p>'+
+    '<div id="importRoute"><label><small>旧文件</small><span id="importSource">日溪 HTML</span><b id="importPick">选择文件</b>'+
+    '<input id="importFile" type="file" accept=".html,.htm,text/html" aria-label="选择旧排期 HTML"></label>'+
+    '<div><small>保存到</small><span id="importTarget" aria-live="polite"></span></div></div>'+
     '<div class="error" id="importError" role="alert"></div><div id="importPreview" class="divide" aria-live="polite" hidden></div>'+
-    '<div class="formfoot"><span class="left"></span>'+action('cancel','取消')+
-    '<button type="button" class="primary" id="importConfirm" data-act="upgrade" disabled>下载新版副本</button>'+
-    '<button type="button" class="primary" id="repairConfirm" data-act="repair" hidden disabled>下载修复副本</button></div>',
-    hook($('importPlan')),{act:k=>{
-      if(!plan)return;
-      if(k==='repair'&&!repair.disabled)downloadRepair(plan);
-      else if(k==='upgrade'&&!confirm.disabled)files.copy(plan,{title:'Dayrill · 日溪 | 纵向甘特图',filename:'Dayrill-升级副本.html'});
-      else return;
-      closeCard();
-    }});
-  const input=$('importFile'),preview=$('importPreview'),error=$('importError'),confirm=$('importConfirm');
-  const repair=$('repairConfirm');
+    '<label class="check" id="importFix" hidden><input type="checkbox" id="useDefaultView">使用默认时间视图导入</label>'+
+    '<div class="formfoot" id="importActions">'+
+    '<button type="button" id="importConfirm" data-act="upgrade" title="只下载独立文件，不改变当前排期" disabled>'+icon('download')+'下载新版副本</button>'+
+    '<button type="button" id="repairConfirm" data-act="repair" hidden disabled>'+icon('download')+'下载修复副本</button>'+
+    action('cancel','取消')+'<button type="button" class="primary" id="importSave" data-act="chooseSave" hidden>选择保存方式</button>'+
+    '<button type="button" class="primary" id="importApply" data-act="apply" disabled>导入到当前文件</button></div>',
+    hook($('importPlan')),{act});
+  const input=$('importFile'),preview=$('importPreview'),error=$('importError');
+  const copy=$('importConfirm'),repair=$('repairConfirm'),apply=$('importApply'),select=$('importSave'),fix=$('useDefaultView');
+  if(!blankTemplate(model))$('importActions').append(copy,repair);
+  function refresh(){
+    const s=files.status(),blank=blankTemplate(model),empty=plan&&blankTemplate(plan);
+    const blocked=s.linked&&(!!s.message||s.conflict);
+    $('importInfo').textContent=!blank?'当前文件已有项目改动或安排。请用新版空白模板导入，或单独下载新版副本。':
+      empty?'所选文件也是空白模板，请选择包含旧排期的 HTML。':
+      blocked?'请先处理顶部的保存提示，再导入旧排期。':
+      '导入后，旧排期将替换五个默认空项目。旧文件保持原样。';
+    $('importTarget').textContent=!blank?(viewError?'独立的修复副本':'独立的新版副本'):
+      readOnly?'当前为只读，可先预览':s.linked?s.name:'仅本页，关闭前请下载副本';
+    copy.className=repair.className=blank?'mini left':'primary';
+    copy.hidden=!!viewError;
+    copy.disabled=!plan||!!viewError;
+    repair.hidden=repair.disabled=!viewError;
+    $('importFix').hidden=!blank||!viewError;
+    select.hidden=!blank||!readOnly;
+    apply.hidden=!blank||readOnly;
+    apply.textContent=s.linked?'导入到当前文件':'导入到本页';
+    apply.disabled=apply.hidden||!plan||empty||blocked||(!!viewError&&!fix.checked);
+    position(pop,anchor);
+  }
+  function act(k){
+    if(k==='chooseSave'&&!select.hidden){
+      // 保留已选文件、分页位置和预览。切换保存方式后仍需明确点击导入。
+      choice.addEventListener('close',()=>{
+        if(!input.isConnected)return;
+        refresh();
+        if(!toast.hidden){
+          $('importInfo').textContent=toast.textContent;
+          toast.hidden=true;
+        }
+        (readOnly?select:apply.disabled?input:apply).focus({preventScroll:true});
+      },{once:true});
+      showChoice();return;
+    }
+    if(!plan)return;
+    if(k==='apply'){
+      refresh();
+      if(!apply.disabled)importPlan(viewError?{...plan,view:null}:plan);
+      return;
+    }
+    if(k==='repair'&&!repair.disabled)downloadRepair(plan);
+    else if(k==='upgrade'&&!copy.disabled)files.copy(plan,{title:'Dayrill · 日溪 | 纵向甘特图',filename:'Dayrill-升级副本.html'});
+    else return;
+    closeCard();
+  }
+  fix.onchange=refresh;
   input.onchange=async()=>{
-    plan=null;confirm.disabled=true;confirm.hidden=false;repair.hidden=repair.disabled=true;
+    plan=null;viewError='';fix.checked=false;
     error.textContent='';preview.hidden=true;preview.replaceChildren();
-    const file=input.files[0];if(!file)return;
+    const file=input.files[0];
+    $('importSource').textContent=file?.name||'日溪 HTML';
+    $('importPick').textContent=file?'重新选择':'选择文件';
+    refresh();
+    if(!file)return;
     try{
       const text=await file.text();
       if(!input.isConnected||file!==input.files[0])return;
       const data=parseImport(text);
-      plan=data.file.plan;
-      if(data.viewError){
-        error.textContent=data.viewError;confirm.hidden=true;repair.hidden=repair.disabled=false;
-        return;
+      viewError=data.viewError;
+      error.textContent=viewError;
+      if(!viewError||blankTemplate(model)){
+        importPreview(preview,data.file.plan);preview.hidden=false;
       }
-      importPreview(preview,plan);preview.hidden=false;confirm.disabled=false;
+      plan=data.file.plan;
     }catch(e){
-      if(input.isConnected&&file===input.files[0])error.textContent=e.name==='Error'?e.message:'读取文件失败，请重新选择。';
+      if(!input.isConnected||file!==input.files[0])return;
+      viewError='';
+      error.textContent=e.name==='Error'?e.message:'读取文件失败，请重新选择。';
     }
+    refresh();
   };
-  input.focus({preventScroll:true});
+  refresh();input.focus({preventScroll:true});
 }
 
 function showChoice(){
@@ -2529,6 +2629,8 @@ function showChoice(){
   const s=files.status();
   $('currentFile').textContent=s.name;
   $('saveOriginal').hidden=!s.supported;
+  $('saveOriginal').querySelector('small').textContent=s.remembered&&!s.message?
+    '此浏览器已记住文件，点击恢复写入权限。':'将上面的 HTML 文件拖到这里，或点击选择。';
   $('saveNew').hidden=!s.canSaveAs;
   $('saveManual').hidden=s.supported;
   $('saveFeedback').textContent=s.message||(s.supported&&!s.canSaveAs?'此浏览器不支持直接另存，可用「下载副本」备份。':'');
@@ -2546,9 +2648,12 @@ async function selectTarget(mode,selection){
 async function openReadOnly(remember){
   if(files.status().linking)return;
   await files.chooseReadOnly(remember);
-  choice.close();$('storage').focus({preventScroll:true});
+  choice.close();if(!active)$('storage').focus({preventScroll:true});
 }
-$('saveOriginal').onclick=()=>selectTarget('pick');
+$('saveOriginal').onclick=()=>{
+  const s=files.status();
+  selectTarget(s.remembered&&!s.message?'resume':'pick');
+};
 $('saveNew').onclick=()=>selectTarget('new',exported());
 $('saveManual').onclick=()=>{files.manual();choice.close()};
 $('readOnly').onclick=()=>openReadOnly(true);
@@ -2615,7 +2720,7 @@ function help(){
     '<p><b>对照项目</b>　点「＋ 项目」右侧的分栏图标，勾选要对照的项目。也可以在「⋯」中折叠、隐藏或单独查看。点击窄列展开，点击底部「恢复全部项目」还原。</p>'+
     '<p><b>浏览</b>　悬停查看日期，周末有浅色底纹。滚轮浏览，Ctrl + 滚轮缩放。单击左上角日期跳转，按 T 返回今天。</p>'+
     '<p><b>适应全部排期</b>　点顶部时间跨度后选择此项，可展开全部项目并清除筛选。跨度较长时用分段栏切换。改名、改备注或状态时保留当前段，改期后定位到新日期。</p>'+
-    '<p><b>升级旧排期</b>　点底部「导入」选择旧版 HTML，展开项目核对详情，每页最多 100 项。「下载新版副本」保留全部安排。若仅时间视图损坏，可点「下载修复副本」恢复默认视图。当前排期和原文件保持不变。</p>'+
+    '<p><b>导入旧排期</b>　打开新版空白模板，点「导入」选择旧 HTML，核对来源、保存位置和项目详情。点「导入到当前文件」即可在本页继续编辑，按 Ctrl + Z 可撤销整次导入。只读时先选择保存方式。已有安排或改过默认项目时，请另开空白模板。也可单独下载新版副本，保留当前排期。</p>'+
     '<p><b>分享</b>　点「导出」选择日期，在「选择项目」里核对项目名和数量。默认跳过空列，可手动勾回。点击预览可放大。跨页任务按编号查找，特别长的名称见末页索引。图片和 PDF 省略备注。「下载副本」保留全部项目、安排和备注。</p>'+
     '<p class="divide"><b>保存</b>　'+(files.status().supported?
       '首次打开时可拖入或选择原文件并允许写入，或另存为新文件。另存后本页只写入新文件，刷新回到原件。点顶部「只读」可重新选择。若显示「恢复自动保存」，点击并允许写入。若提示「重试核对」，请保持页面打开，点保存状态再点「重试核对」。看到「已保存」后再关闭。无法核对或有冲突时，请先下载副本。':
@@ -2630,7 +2735,7 @@ function about(){
           <circle cx="5" cy="35" r="3.5" fill="var(--orange)"/>
           <circle cx="31" cy="28" r="3" fill="white" stroke="var(--orange)" stroke-width="2"/>
         </svg>
-        <div><h2>Dayrill · 日溪 <small>v1.12</small></h2>
+        <div><h2>Dayrill · 日溪 <small>v1.13</small></h2>
           <span>Copyright © 2026 <a href="https://github.com/CaoJH0" target="_blank" rel="noopener noreferrer" aria-label="作者 CaoJH0">CaoJH0</a></span>
         </div>
       </div>
@@ -2757,24 +2862,30 @@ function locateSearchResult(o){
   if(o.p)revealItem(o.id);else revealProject(o.id);
   if(searchOrigin||origin.start===start&&origin.span===span&&origin.months===months&&
     origin.filterMode===filterMode&&origin.views.size===projectViews.size&&origin.scroll===scroller.scrollLeft)return;
+  setSearchOrigin(origin);
+}
+function setSearchOrigin(origin){
   searchOrigin=origin;
+  $('searchTrail').hidden=!origin;
+  if(!origin)return;
   const first=iso(Math.floor(origin.start+1e-6)),last=iso(Math.ceil(origin.start+origin.span-1e-6)-1);
   const context=$('backRange'),filter=origin.filterMode?' · '+filters[origin.filterMode][0]:'';
   context.innerHTML=first+'<span> 至 '+last+'</span>'+filter;
   context.title=context.textContent;
-  $('searchTrail').hidden=false;
 }
 function finishSearchVisit(restore){
   const origin=searchOrigin;
   if(!origin||drag||active)return;
-  searchOrigin=null;$('searchTrail').hidden=true;
+  setSearchOrigin(null);
   $('search').focus({preventScroll:true});
-  if(!restore)return;
+  if(restore)restoreBoardView(origin);
+}
+function restoreBoardView(origin){
   exitSegments();
-  ({start,span,months,beforeFilter,filterScroll}=origin);
-  displayFilter(origin.filterMode);
+  ({start,span,months,beforeFilter=null,filterScroll=0}=origin);
+  displayFilter(origin.filterMode||'');
   projectViews.clear();
-  for(const [id,mode] of origin.views)if(getProject(id))projectViews.set(id,mode);
+  for(const [id,mode] of origin.views||[])if(getProject(id))projectViews.set(id,mode);
   if(projectViews.size===model.projects.length){
     const fallback=model.projects.find(p=>projectViews.get(p.id)==='fold')||model.projects[0];
     projectViews.delete(fallback.id);
@@ -2784,14 +2895,14 @@ function finishSearchVisit(restore){
     buildSegments(origin.size);
     showSegment(segments.nearest(origin.segmentDay));
   }else render();
-  const anchor=origin.visible.find(col=>expanded(col.id)&&getProject(col.id));
+  const anchor=origin.visible?.find(col=>expanded(col.id)&&getProject(col.id));
   if(anchor){
     const head=heads.children[columnIndex(anchor.id)],left=ruler.getBoundingClientRect().right;
     const r=head.getBoundingClientRect(),available=scroller.getBoundingClientRect().right-left;
     const offset=available===origin.viewport&&r.width===anchor.full?anchor.offset:
       clamp(anchor.offset,Math.min(0,available-r.width),Math.max(0,available-r.width));
     scroller.scrollLeft+=r.left-left-offset;
-  }else scroller.scrollLeft=origin.scroll;
+  }else scroller.scrollLeft=origin.scroll||0;
 }
 $('searchBack').onclick=()=>finishSearchVisit(true);
 $('dismissBack').onclick=()=>finishSearchVisit(false);
@@ -3241,7 +3352,7 @@ pop.addEventListener('click',e=>{
 let swallow=false;
 document.addEventListener('pointerdown',e=>{
   swallow=false;
-  if(!active||active.input===e.target||pop.contains(e.target))return;
+  if(choice.open||!active||active.input===e.target||pop.contains(e.target))return;
   const sameButton=anchor?.trigger&&e.target.closest('button')===anchor.trigger;
   const fromPlot=plot.contains(e.target),modal=anchor?.center;
   if(!finish()||fromPlot||sameButton||modal){

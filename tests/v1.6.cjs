@@ -41,6 +41,55 @@ const snapshot = p=>p.evaluate(async()=>{
   };
 });
 
+async function importHistory(p,load){
+  const stage=task('stage','p1',0);
+  const pin={id:'test',p:'p1',title:'试灯',a:start+1,status:'未开始',parent:'stage',follow:false,critical:true};
+  const plan={projects:[{id:'p1',name:'舞台'},{id:'p2',name:'音响'}],items:[stage,pin],view:{start,span:14,months:0}};
+  const source=html.replace(raw,()=>JSON.stringify({...JSON.parse(raw),plan}));
+  const preview=async()=>{
+    await p.click('#importPlan');
+    await p.setInputFiles('#importFile',{name:'排练.html',mimeType:'text/html',buffer:Buffer.from(source)});
+    await p.waitForSelector('#importPreview');
+  };
+  const protectedPlan=async()=>{
+    const before=await snapshot(p);
+    await preview();assert.ok(await p.isHidden('#importApply')&&await p.isDisabled('#importApply'));
+    await p.keyboard.press('Escape');assert.deepEqual(await snapshot(p),before);
+  };
+  // 同样的默认列，已有内容即使被隐藏、被筛掉或不在当前月份也不能被覆盖。
+  await load([stage]);await p.click('#filter');await p.click('[data-act=critical]');
+  assert.ok(await p.isHidden('.period'));await protectedPlan();
+  await p.click('#clearFilter');await p.click('#projectView');await p.uncheck('.projectRow[data-p=p1] input');
+  await p.click('[data-act=done]');await protectedPlan();
+  await p.click('#restoreProjects');await p.click('#next');await protectedPlan();
+  await load([]);
+  await p.locator('.name').first().dblclick();await p.fill('.editname','自定义项目');await p.press('.editname','Enter');
+  await protectedPlan();await p.click('#undo');
+  await p.locator('.name').first().press('Alt+ArrowRight');await protectedPlan();await p.click('#undo');
+
+  // 模板上已有筛选和项目显示设置。导入后显示完整的旧排期，撤销恢复原视图。
+  await p.click('#projectView');await p.uncheck('.projectRow[data-p=p1] input');
+  await p.click('.projectRow[data-p=p2] .fold-toggle');await p.click('[data-act=done]');
+  await p.click('#filter');await p.click('[data-act=week]');
+  const before=await snapshot(p),range=await p.getAttribute('#range','title');
+  await preview();await p.keyboard.press('Escape');assert.deepEqual(await snapshot(p),before);
+  await preview();await p.click('#importApply');
+  const after=await snapshot(p);
+  assert.deepEqual(after,{plan,dirty:true,guarded:true,undo:true,redo:false});
+  assert.ok(await p.isHidden('#clearFilter')&&await p.isHidden('#restoreProjects'));
+  assert.ok(await p.isVisible('.point[data-key=test]'));
+  await p.keyboard.press('Control+z');
+  assert.deepEqual(await snapshot(p),{...before,redo:true});
+  assert.equal(await p.getAttribute('#range','title'),range);
+  assert.ok(await p.isVisible('#clearFilter')&&await p.isVisible('.colhead.folded[data-p=p2]'));
+  assert.equal(await p.locator('.colhead[data-p=p1]').count(),0);
+  await p.keyboard.press('Control+Shift+z');
+  assert.deepEqual(await snapshot(p),after);
+  await p.press('.point[data-key=test]','Enter');await p.fill('#title','联调');await p.press('#title','Enter');
+  await p.click('#undo');assert.deepEqual((await snapshot(p)).plan,plan);
+  await p.click('#undo');assert.deepEqual(await snapshot(p),{...before,redo:true});
+}
+
 async function quickNodes(p,load){
   const stage={...task('stage','p1',0),title:'舞台搭建',b:start+13};
   const other={...stage,id:'light',title:'灯光安装',a:start+4,b:start+9};
@@ -263,12 +312,13 @@ async function test(channel){
       await p.waitForSelector('.lane');
       return data.plan;
     }
+    await importHistory(p,load);
     await quickNodes(p,load);
     await preview(p,load);
     await history(p,load);
     await segments(p,load);
     assert.deepEqual(errors,[]);
-    console.log(channel,'通过快捷添加节点、旧字段保留、改期预览、80 步混合编辑、完整撤销重做、保存状态、分段保持与重新定位检查');
+    console.log(channel,'通过导入保护与视图恢复、快捷添加节点、旧字段保留、改期预览、80 步混合编辑、完整撤销重做、保存状态、分段保持与重新定位检查');
   }finally{await browser.close()}
 }
 (async()=>{
