@@ -21,7 +21,7 @@ async function remove(p,id){
   await p.press('[data-act=remove]','Enter');
 }
 
-// 从「另存副本」生成的本地 Blob 读取快照，每一步都检查完整数据，无须落盘。
+// 从「下载副本」生成的本地 Blob 读取快照，每一步都检查完整数据，无须落盘。
 const snapshot = p=>p.evaluate(async()=>{
   let url;
   function capture(e){
@@ -40,6 +40,36 @@ const snapshot = p=>p.evaluate(async()=>{
     redo:!document.getElementById('redo').disabled
   };
 });
+
+async function quickNodes(p,load){
+  const stage={...task('stage','p1',0),title:'舞台搭建',b:start+13};
+  const other={...stage,id:'light',title:'灯光安装',a:start+4,b:start+9};
+  for(const shift of [true,false]){
+    const plan=await load([stage,other]);
+    const initial=await snapshot(p);
+    const box=await p.locator('.period[data-key=stage]').boundingBox();
+    const x=box.x+box.width/2,y=box.y+box.height*7.5/14;
+    async function add(){
+      await p.mouse.move(x,y);
+      if(shift){
+        await p.keyboard.down('Shift');await p.mouse.click(x,y);await p.keyboard.up('Shift');
+      }else await p.click('#quickNode');
+      assert.equal(await p.getAttribute('#pop','aria-label'),'新建关联节点');
+      assert.equal(await p.inputValue('#from'),'2027-03-08');
+      assert.equal(await p.inputValue('#owner'),'p1');
+      assert.equal(await p.inputValue('#association'),'stage');
+      assert.ok(await p.isVisible('#title:focus')&&await p.isChecked('#follow'));
+    }
+    await add();await p.keyboard.press('Escape');
+    assert.deepEqual(await snapshot(p),initial);
+    await p.mouse.move(0,0);
+    await add();await p.fill('#title','试灯');await p.keyboard.press('Enter');
+    const result=await snapshot(p),last=result.plan.items.at(-1);
+    assert.deepEqual(result.plan.items,[...plan.items,{id:last.id,title:'试灯',a:start+7,p:'p1',parent:stage.id,follow:true,status:'未开始',note:''}]);
+    await p.keyboard.press('Control+z');assert.deepEqual(await snapshot(p),{...initial,redo:true});
+    await p.keyboard.press('Control+Shift+z');assert.deepEqual(await snapshot(p),result);
+  }
+}
 
 async function preview(p,load){
   const stage={id:'stage',p:'p1',title:'搭台',status:'进行中',a:start,b:start+4};
@@ -233,11 +263,12 @@ async function test(channel){
       await p.waitForSelector('.lane');
       return data.plan;
     }
+    await quickNodes(p,load);
     await preview(p,load);
     await history(p,load);
     await segments(p,load);
     assert.deepEqual(errors,[]);
-    console.log(channel,'通过旧字段保留、改期预览、80 步混合编辑、完整撤销重做、保存状态、分段保持与重新定位检查');
+    console.log(channel,'通过快捷添加节点、旧字段保留、改期预览、80 步混合编辑、完整撤销重做、保存状态、分段保持与重新定位检查');
   }finally{await browser.close()}
 }
 (async()=>{

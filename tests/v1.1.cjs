@@ -200,8 +200,11 @@ async function test(channel) {
     await esc();
     await checkPendingWrite(ctx);
     await checkReadback(ctx);
+    await checkFirstOpen(ctx);
+    await checkSavedCopy(ctx);
+    await checkManualDownload(ctx);
     assert.deepEqual(errors,[]);
-    console.log(channel,'通过列宽与排序、密集排期、草稿保护、拖动、撤销、旧字段保留、异步保存与写后核对检查');
+    console.log(channel,'通过首次选择、只读、另存和恢复授权、列宽与排序、密集排期、草稿保护、拖动、撤销、旧字段保留、异步保存与写后核对检查');
   } finally {
     await browser.close();
   }
@@ -215,6 +218,202 @@ async function viewLegacyItems(page) {
   await page.fill('#note','暂填');await page.fill('#note','');
   await page.mouse.click(2,2);
   assert.ok(await page.isHidden('#pop'));
+}
+
+// 模拟授权结果，拖入的是浏览器可读取的真实文件。不请求系统写权限，也不写仓库里的文件。
+async function checkFirstOpen(ctx){
+  const p=await ctx.newPage(),url=pathToFileURL(entry).href;
+  const cdp=await ctx.newCDPSession(p);
+  await p.addInitScript(()=>{
+    window.picks=window.requests=0;
+    window.showOpenFilePicker=async()=>{picks++;throw new DOMException('取消','AbortError')};
+    FileSystemHandle.prototype.queryPermission=async()=>sessionStorage.testPermission||'prompt';
+    FileSystemHandle.prototype.requestPermission=async()=>{requests++;return sessionStorage.testRequest||'denied'};
+    FileSystemFileHandle.prototype.createWritable=()=>{throw Error('仅关联不能写文件')};
+  });
+  const waitStatus=label=>p.waitForFunction(s=>document.getElementById('storage').innerText.trim()===s,label);
+  const waitOpen=()=>p.waitForSelector('#saveChoice[open]');
+  const feedback=()=>p.innerText('#saveFeedback');
+  const drop=async files=>{
+    const {x,y}=await p.locator('#saveOriginal').boundingBox();
+    for(const type of ['dragEnter','dragOver','drop'])await cdp.send('Input.dispatchDragEvent',{
+      type,x:x+30,y:y+20,data:{items:[],files,dragOperationsMask:1}
+    });
+    await p.waitForSelector('#storage:enabled');
+  };
+  await p.goto(url);await waitOpen();
+  assert.equal(await p.evaluate(()=>picks+requests),0);
+  await p.click('#saveOriginal');assert.match(await feedback(),/取消/);
+  await drop([entry,entry]);assert.match(await feedback(),/一个 HTML/);
+  await drop([__dirname]);assert.match(await feedback(),/文件夹/);
+  await drop([__filename]);assert.match(await feedback(),/选错/);
+  assert.equal(await p.evaluate(()=>requests),0);
+  await drop([entry]);assert.match(await feedback(),/未获得写入权限/);
+  assert.equal(await p.evaluate(()=>requests),1);
+  await p.keyboard.press('Escape');await waitStatus('只读');
+  await p.reload();await waitOpen();
+  await p.click('#readOnly');await waitStatus('只读');
+  await p.reload();await waitStatus('只读');
+  assert.ok(await p.isHidden('#saveChoice'));
+  await p.click('#storage');await waitOpen();
+  await p.evaluate(()=>sessionStorage.testRequest='granted');
+  await drop([entry]);await waitStatus('已保存');
+  await p.reload();await waitStatus('恢复自动保存');
+  assert.equal(await p.evaluate(()=>picks+requests),0);
+  assert.ok(await p.isHidden('#saveChoice')&&await p.isHidden('#new'));
+  await p.click('#storage');await waitStatus('已保存');
+  assert.deepEqual(await p.evaluate(()=>[picks,requests]),[0,1]);
+  await p.evaluate(()=>sessionStorage.testPermission='granted');
+  await p.reload();await waitStatus('已保存');
+  assert.ok(await p.isHidden('#saveChoice'));
+  assert.equal(await p.evaluate(()=>picks+requests),0);
+  // 浏览器记住了句柄，但页面排期已不同，应退回选择框，不能显示「已保存」。
+  await p.addInitScript(()=>{
+    document.addEventListener('DOMContentLoaded',()=>{
+      if(!sessionStorage.mismatch)return;
+      const block=document.getElementById('plan-data'),data=JSON.parse(block.textContent);
+      data.plan.projects[0].name='另一个同名文件';block.textContent=JSON.stringify(data);
+    },{once:true,capture:true});
+  });
+  await p.evaluate(()=>sessionStorage.mismatch='yes');await p.reload();await waitOpen();
+  assert.match(await feedback(),/不一致/);
+  assert.equal(await p.evaluate(()=>picks+requests),0);
+  await p.evaluate(()=>delete sessionStorage.mismatch);await p.reload();await waitStatus('已保存');
+  await p.click('#storage');await p.click('[data-act=disconnect]');await waitStatus('只读');
+  await p.close();
+}
+
+async function checkSavedCopy(ctx){
+  const page=await ctx.newPage();
+  const data=JSON.parse(raw);
+  data.plan.items=legacyItems;data.plan.view={start,span:30,months:0};
+  const initial=JSON.stringify(data),source=html.replace(raw,()=>initial);
+  await page.addInitScript(({source,initial})=>{
+    document.addEventListener('DOMContentLoaded',()=>{
+      document.getElementById('plan-data').textContent=initial;
+    },{once:true,capture:true});
+    window.original=source;window.disk='';window.writes=0;
+    window.showOpenFilePicker=async()=>{throw Error('另存不需要关联原件')};
+    window.showSaveFilePicker=async options=>{
+      window.suggested=options.suggestedName;
+      if(window.mode==='cancel')throw new DOMException('取消','AbortError');
+      const key=window.mode==='same'?'original':'disk';
+      return {
+        name:key==='original'?'index.html':'春季排期.html',
+        async queryPermission(){return 'granted'},
+        async getFile(){return new Blob([window[key]])},
+        async createWritable(){return {
+          async write(text){if(window.mode==='failed')throw Error('写入失败');this.text=text},
+          async close(){window[key]=this.text;window.writes++;if(window.mode==='readback')window[key]+='!'}
+        }}
+      };
+    };
+  },{source,initial});
+  const saved=()=>page.waitForFunction(()=>document.getElementById('storage').textContent.startsWith('已保存'));
+  const disk=async()=>JSON.parse(record(await page.evaluate(()=>window.disk)));
+  await page.goto(pathToFileURL(entry).href);
+  await page.click('#closeChoice');
+  await page.waitForSelector('#saveChoice',{state:'hidden'});
+  await checkReadOnly(page);
+  await page.click('#storage');
+  for(const [mode,pattern] of [['cancel',/取消/],['same',/不同/],['occupied',/已有内容/],['failed',/写入失败/],['readback',/未能核对/]]){
+    await page.evaluate(mode=>{window.mode=mode;window.disk=mode==='occupied'?'已有内容':''},mode);
+    await page.click('#saveNew');await page.waitForSelector('#saveNew:enabled');
+    assert.match(await page.innerText('#saveFeedback'),pattern);
+    assert.ok(await page.isVisible('#saveChoice')&&await page.isHidden('#new'));
+    assert.equal(await page.evaluate(()=>window.writes),mode==='readback'?1:0);
+    assert.equal(await page.evaluate(()=>window.original),source);
+  }
+  await page.evaluate(()=>{window.mode='ok';window.disk=''});
+  await page.click('#saveNew');await saved();
+  assert.equal(await page.evaluate(()=>window.suggested),'index-副本.html');
+  assert.match(await page.innerText('#storage'),/春季排期.html/);
+  const first=await disk();
+  assert.notEqual(first.id,data.id);
+  assert.deepEqual(first.plan,data.plan);
+  await page.locator('.name').first().dblclick();await page.fill('.editname','新项目');await page.press('.editname','Enter');await saved();
+  await page.locator('.period[data-key=t1]').click({modifiers:['Shift'],position:{x:8,y:18}});
+  await page.fill('#title','新增关联节点');await page.press('#title','Enter');await saved();
+  const edited=await disk();
+  assert.equal(edited.plan.items.at(-1).parent,'t1');
+  assert.equal(edited.plan.projects[0].name,'新项目');
+  await page.keyboard.press('Control+z');await saved();assert.deepEqual((await disk()).plan.items,legacyItems);
+  await page.keyboard.press('Control+Shift+z');await saved();assert.deepEqual((await disk()).plan,edited.plan);
+  assert.equal((await disk()).id,first.id);
+  const snapshot=await page.evaluate(()=>window.disk);
+  const [download]=await Promise.all([page.waitForEvent('download'),page.click('#download')]);
+  const backup=JSON.parse(record(fs.readFileSync(await download.path(),'utf8')));await download.delete();
+  assert.deepEqual(backup.plan,edited.plan);assert.notEqual(backup.id,first.id);
+  assert.equal(await page.evaluate(()=>window.disk),snapshot);
+  // 在另一个页面直接打开新文件，检查干净模板、排期及版本标识。
+  const copy=await ctx.newPage();
+  await copy.route('https://copy.test/',r=>r.fulfill({contentType:'text/html;charset=utf-8',body:snapshot}));
+  await copy.goto('https://copy.test/');
+  assert.deepEqual(JSON.parse(await copy.textContent('#plan-data')).plan,edited.plan);
+  assert.equal(await copy.locator('.name span').first().textContent(),'新项目');
+  assert.equal(await copy.locator('#saveChoice[open],#pop:not([hidden])').count(),0);
+  await copy.close();
+  await page.evaluate(()=>window.disk+='<!-- 外部改动 -->');
+  await page.keyboard.press('Control+z');
+  await page.waitForFunction(()=>document.getElementById('storage').innerText.includes('文件冲突'));
+  assert.equal(await page.evaluate(()=>window.disk),snapshot+'<!-- 外部改动 -->');
+  assert.equal(await page.evaluate(()=>window.original),source);
+  assert.ok(await guarded(page));
+  page.once('dialog',d=>d.accept());
+  await page.reload();
+  await page.waitForFunction(()=>document.getElementById('storage').textContent==='只读');
+  assert.ok(await page.isHidden('#saveChoice'));
+  assert.equal(await page.locator('.name span').first().textContent(),data.plan.projects[0].name);
+  assert.equal(await page.evaluate(()=>window.writes),0);
+  await page.close();
+}
+
+async function checkReadOnly(page){
+  const line=page.locator('.period[data-key=t1]'),head=page.locator('.name').first();
+  assert.ok(await page.isHidden('#new')&&await page.isDisabled('#project'));
+  await head.dblclick();await head.press('F2');await head.press('Alt+ArrowRight');
+  assert.equal(await page.locator('.editname').count(),0);
+  await line.hover();assert.ok(await page.isHidden('#quickNode'));
+  await line.press('Control+d');await line.press('Enter');
+  assert.match(await page.innerText('#pop'),/只读/);
+  assert.equal(await page.locator('#pop form,#pop [data-act=duplicate],#pop [data-act=add]').count(),0);
+  await page.click('[data-open=n]');assert.match(await page.innerText('#pop'),/节点/);
+  await page.keyboard.press('Escape');
+  const r=await line.boundingBox();
+  await page.mouse.move(r.x+8,r.y+15);await page.mouse.down();await page.mouse.move(r.x+8,r.y+70);await page.mouse.up();
+  await page.keyboard.press('Escape');await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+k');await page.fill('#searchInput','任务');await page.keyboard.press('Escape');
+  await page.click('#filter');await page.click('#filterOptions [data-act=critical]');await page.click('#clearFilter');
+  await page.click('#exportPlan');await page.waitForSelector('#sharePanel');
+  for(const selector of ['#sharePng','#sharePdf']){
+    const [download]=await Promise.all([page.waitForEvent('download'),page.click(selector)]);
+    assert.ok(fs.statSync(await download.path()).size>100);await download.delete();
+  }
+  await page.keyboard.press('Escape');
+  await page.click('#more');await page.click('#less');
+  assert.ok(await page.isDisabled('#undo')&&await page.isDisabled('#redo'));
+  assert.equal(await guarded(page),false);assert.equal(await page.evaluate(()=>window.writes),0);
+}
+
+async function checkManualDownload(ctx){
+  const p=await ctx.newPage();
+  await p.addInitScript(()=>{
+    window.showOpenFilePicker=window.showSaveFilePicker=undefined;
+    // 独立的排期标识，避免复用上一个用例中保存的只读选择。
+    document.addEventListener('DOMContentLoaded',()=>{
+      const block=document.getElementById('plan-data'),data=JSON.parse(block.textContent);
+      data.id='manual-download';block.textContent=JSON.stringify(data);
+    },{once:true,capture:true});
+  });
+  await p.goto(pathToFileURL(entry).href);await p.waitForSelector('#saveManual');
+  assert.ok(await p.isHidden('#saveOriginal')&&await p.isHidden('#saveNew'));
+  await p.click('#saveManual');await p.click('#new');await p.fill('#title','离线测试');
+  await p.press('#title','Enter');assert.ok(await guarded(p));
+  const [file]=await Promise.all([p.waitForEvent('download'),p.click('#storage')]);
+  const backup=JSON.parse(record(fs.readFileSync(await file.path(),'utf8')));await file.delete();
+  assert.equal(backup.plan.items[0].title,'离线测试');
+  assert.match(await p.innerText('#storage'),/未保存/);
+  await p.close();
 }
 
 async function checkPendingWrite(ctx) {
@@ -235,7 +434,7 @@ async function checkPendingWrite(ctx) {
     }];
   },html);
   await page.goto(pathToFileURL(entry).href);
-  await page.click('#storage');
+  await page.click('#saveOriginal');
   const saved = () => page.waitForFunction(()=>document.querySelector('#storage').textContent==='已保存');
   await saved();
   await page.locator('.name').first().dblclick();
@@ -251,7 +450,7 @@ async function checkPendingWrite(ctx) {
   assert.equal(await guarded(page),false);
   await page.click('#storage');
   await page.click('[data-act=disconnect]');
-  await page.waitForFunction(()=>document.querySelector('#storage').textContent==='关联原文件');
+  await page.waitForFunction(()=>document.querySelector('#storage').textContent==='只读');
 }
 
 // close 已提交，随后回读失败。记录真实写入次数，避免只靠界面提示判断重试成功。
@@ -299,7 +498,7 @@ async function checkReadback(ctx) {
   }
   for(const mode of ['same','edit','undo','external']){
     await page.goto(pathToFileURL(entry).href);
-    await page.click('#storage');
+    await page.click('#saveOriginal');
     await page.waitForFunction(()=>document.getElementById('storage').textContent==='已保存');
     await rename('写入 A');
     await page.waitForFunction(()=>document.getElementById('storage').textContent.includes('重试'));

@@ -300,8 +300,45 @@ async function test(channel) {
     const thisWeek = await range();
     await press('Control+z');
     assert.equal(await range(),thisWeek);
+    // 跨月、并行任务、移向按钮时略微越过日期分界、Shift 误拖和普通拖动。
+    const firstDay=Date.UTC(2027,1,26)/86400000;
+    const a={...task,a:firstDay,b:firstDay+6},b={...a,id:'parallel',title:'背景绘制'};
+    await load([a,b],firstDay);
+    const line=await p.locator('.period[data-key=main]').boundingBox();
+    const x=line.x+8,y=line.y+line.height*3/7-2;
+    await p.mouse.move(x,y);
+    await p.waitForSelector('#nodePreview');
+    assert.match(await p.innerText('#nodePreview'),/2 月 28 日 · 舞台搭建[\s\S]*Shift/);
+    const plus=await p.locator('#quickNode').boundingBox();
+    // 从分界前一刻斜向移入按钮，落点已经到了次日。
+    await p.mouse.move(plus.x+18,y+6,{steps:6});
+    assert.match(await p.innerText('#guideDate'),/2月28日/);
+    await p.mouse.click(plus.x+18,y+6);
+    assert.equal(await p.inputValue('#from'),'2027-02-28');
+    assert.equal(await p.inputValue('#association'),'main');await press('Escape');
+    const adjacent=await p.locator('.period[data-key=parallel]').boundingBox();
+    await p.mouse.move(adjacent.x+8,y+10);
+    assert.match(await p.getAttribute('#quickNode','aria-label'),/3 月 1 日 · 背景绘制/);
+    await p.mouse.move(x,y);await p.keyboard.down('Shift');
+    await p.mouse.down();await p.mouse.move(x+18,y+60);await p.mouse.up();
+    await p.keyboard.up('Shift');assert.ok(await p.isHidden('#pop'));await clean();
+    for(const [at,date] of [[line.y+2,'2027-02-26'],[line.y+line.height-2,'2027-03-04']]){
+      await p.keyboard.down('Shift');await p.mouse.click(x,at);await p.keyboard.up('Shift');
+      assert.equal(await p.inputValue('#from'),date);await press('Escape');
+    }
+    await p.mouse.click(x,y);assert.equal(await p.getAttribute('#pop','aria-label'),'编辑持续任务');
+    await press('Escape');await p.mouse.move(x,y+5);
+    await p.mouse.wheel(0,120);await settle(p);assert.ok(await p.isHidden('#quickNode'));
+    await p.click('#more');await settle(p);assert.ok(await p.isHidden('#quickNode'));
+    await clean();assert.deepEqual((await download()).items,[a,b]);
+    await p.setViewportSize({width:320,height:660});await settle(p);
+    await p.locator('.period[data-key=main]').hover();await p.waitForSelector('#nodePreview');
+    const tip=await p.locator('#hint').boundingBox(),button=await p.locator('#quickNode').boundingBox();
+    assert.ok(tip.y+tip.height<=button.y||tip.y>=button.y+button.height,'窄窗口下不要遮住添加按钮');
+    await p.click('#quickNode');assert.equal(await p.inputValue('#association'),'main');await press('Escape');
+    await clean();
     assert.deepEqual(errors,[]);
-    console.log(channel,'通过项目对照、隐藏排序、恢复、完整导出、分段浏览、改期预览与跨屏拖动检查');
+    console.log(channel,'通过任务线快捷添加、项目对照、隐藏排序、恢复、完整导出、分段浏览、改期预览与跨屏拖动检查');
   } finally {await browser.close()}
 }
 (async()=>{
