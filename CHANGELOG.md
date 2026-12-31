@@ -2,16 +2,18 @@
 
 [项目首页](./README.md) · [使用指南](./docs/guide.md) · [GitHub Releases](https://github.com/CaoJH0/Dayrill/releases)
 
-## 未发布
-
-- 增加[版权与许可说明](./README.md#版权与许可)。点击右下角的「操作说明」→「关于日溪」可查看版本、作者和 CC BY-NC 4.0 使用范围。
-- 另存、升级和修复生成的 HTML 副本均保留版权声明和许可链接。PNG 和 PDF 沿用原有的日溪署名。
-
 ## v1.11　改期预览与查找返回
 
-2026-12-30（UTC）发布 · [版本说明](https://github.com/CaoJH0/Dayrill/releases/tag/v1.11) · [下载空白 HTML](https://github.com/CaoJH0/Dayrill/releases/download/v1.11/Dayrill-v1.11.html)
+2026-12-30（UTC）首次发布 · [版本说明](https://github.com/CaoJH0/Dayrill/releases/tag/v1.11) · [下载空白 HTML](https://github.com/CaoJH0/Dayrill/releases/download/v1.11/Dayrill-v1.11.html)
 
 本次发布汇总了自 v1.4 以来的改动。已有排期请打开新版空白 HTML，[导入旧排期](./docs/guide.md#升级旧排期)，核对后下载新版副本。原文件保持不变。
+
+### 版权与许可
+
+2026-12-31（UTC），v1.11 的空白 HTML 附件和源码同步更新。
+
+- 在「操作说明」中新增[关于日溪](./docs/guide.md#查看版本与许可)，可查看版本、作者和 [CC BY-NC 4.0 许可说明](./README.md#版权与许可)。
+- 另存、升级和修复生成的 HTML 副本均保留版权声明和许可链接。PNG 和 PDF 沿用原有的日溪署名。
 
 ### v1.11　查找后返回原视图
 
