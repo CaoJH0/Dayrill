@@ -4,7 +4,7 @@
 
 ## 当前状态
 
-[v1.11 正式版](https://github.com/CaoJH0/Dayrill/releases/tag/v1.11) 已发布。[v1.12 保存与节点创建](./docs/roadmap.md#v112-保存与节点创建) 已通过人工验收，尚未发布。v1.13 与 v1.14 尚未开始。
+[v1.11 正式版](https://github.com/CaoJH0/Dayrill/releases/tag/v1.11) 已发布。[v1.12 保存与节点创建](./docs/roadmap.md#v112-保存与节点创建) 已通过人工验收，尚未发布。下一版优先解决 [v1.13 用新版空白模板载入旧排期](./docs/roadmap.md#v113-用新版空白模板载入旧排期)。子任务和跨项目箭头顺延至 v1.14 和 v1.15，三版均未开始开发。
 
 ## v1.12 保存与节点创建
 
