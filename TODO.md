@@ -4,7 +4,7 @@
 
 ## 当前状态
 
-[v1.11 正式版](https://github.com/CaoJH0/Dayrill/releases/tag/v1.11) 已发布。下一阶段将根据实际使用反馈确定范围。
+[v1.11 正式版](https://github.com/CaoJH0/Dayrill/releases/tag/v1.11) 已发布。[v1.12 至 v1.14 开发规划](./docs/roadmap.md#v112-至-v114-开发规划)已整理，尚未开始开发。
 
 ## v1.9 至 v1.11 验收记录
 
