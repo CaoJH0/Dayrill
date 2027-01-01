@@ -302,6 +302,39 @@ async function test(channel) {
     assert.doesNotMatch(filtered,/总装|T\d{2,}|任务见第|排除项目|排除条目/);
     await esc();
 
+    // 子任务有独立编号和节点。跨页时主任务与子任务互引，排除主任务后不输出其信息。
+    const family=[
+      node('root','p0',1,{title:'保密主任务',b:start+21,status:'已完成'}),
+      node('child','p0',6,{title:'灯光安装',b:start+23,parent:'root'}),
+      node('subpin','p0',9,{title:'试灯',parent:'child'}),
+      node('later','p0',48,{title:'撤场收尾',b:start+51,parent:'root',follow:false})];
+    // 第一页中段仅有一个子任务。检查两边的橙红色轮廓和中间的白底。
+    async function checkRing(){
+      const band=await p.locator('#shareCanvas').evaluate(canvas=>{
+        const row=canvas.getContext('2d').getImageData(0,Math.round(canvas.height*.6),canvas.width,1).data;
+        const red=[];
+        for(let i=0;i<row.length;i+=4)if(row[i]-row[i+1]>60)red.push(i/4);
+        const mid=Math.round((red[0]+red.at(-1))/2)*4;
+        return {red,center:[...row.slice(mid,mid+3)]};
+      });
+      assert.ok(band.red.length>=4&&band.red.at(-1)-band.red[0]>band.red.length);
+      assert.deepEqual(band.center,[255,255,255]);
+      return band.red;
+    }
+    await load(family,projects.slice(0,1),{start,span:60,months:0});await open();
+    const onMain=await checkRing();
+    const familyPages=await sheets();
+    assert.equal(familyPages.length,3);
+    assert.match(familyPages[0],/T01.*保密主任务.*子任务见第 3 页.*灯光安装.*主任务 T01.*试灯/);
+    assert.match(familyPages[1],/续 · 灯光安装.*工期外.*主任务 T01/);
+    assert.match(familyPages[2],/撤场收尾.*固定.*工期外.*主任务 T01.*见第 1 页/);
+    await esc();await p.click('#filter');await act('unfinished');await open();
+    assert.deepEqual(await checkRing(),onMain,'筛掉主任务后，子任务应保留原来的长圆');
+    const childrenOnly=(await sheets()).join('|');
+    assert.match(childrenOnly,/灯光安装.*试灯.*撤场收尾/);
+    assert.doesNotMatch(childrenOnly,/保密主任务|主任务 T|子任务见第/);
+    await esc();
+
     // 一条超长任务每页覆盖 24 天，跨页只需一份索引。119 张图加索引可导出，120 张图加索引超限。
     const lastDay=pages=>new Date((start+24*pages-1)*86400000).toISOString().slice(0,10);
     await load([node('long','p0',0,{title:veryLong,b:start+24*120-1})],projects.slice(0,1));

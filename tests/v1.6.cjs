@@ -250,9 +250,14 @@ async function segments(p,load){
   async function visible(id,index,count){
     assert.equal((await position()).index,String(index));
     assert.equal(await p.locator('#segmentPicker option').count(),count);
-    const tag=await p.locator('.tag[data-key="'+id+'"]').boundingBox();
-    const ruler=await p.locator('#ruler').boundingBox(),box=await p.locator('#scroller').boundingBox();
-    assert.ok(tag&&tag.x>=ruler.x+ruler.width-1&&tag.x+tag.width<=box.x+box.width+1,id+' 应在可视范围');
+    // 分段导航改变高度时，时间轴会重建标签。在同一帧读取标签和可视范围。
+    const inBounds=await p.evaluate(id=>{
+      const tag=document.querySelector('.tag[data-key="'+id+'"]')?.getBoundingClientRect();
+      const ruler=document.getElementById('ruler').getBoundingClientRect();
+      const box=document.getElementById('scroller').getBoundingClientRect();
+      return !!tag&&tag.width>0&&tag.height>0&&tag.left>=ruler.right-1&&tag.right<=box.right+1;
+    },id);
+    assert.ok(inBounds,id+' 应在可视范围');
   }
   await visible('middle',2,3);
   const second=await position();

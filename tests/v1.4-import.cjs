@@ -50,6 +50,10 @@ const invalid = [
   invalidPlan(q=>q.items[1].p='p2',/第 2 项安排/),
   invalidPlan(q=>q.items[1].parent='n',/第 2 项安排/),
   invalidPlan(q=>q.items[0].parent='n',/第 1 项安排/),
+  invalidPlan(q=>q.items[0].parent='stage',/不能关联自身/),
+  invalidPlan(q=>q.items.push({...task,id:'child',p:'p2',parent:'stage'}),/其他项目/),
+  invalidPlan(q=>q.items.push({...task,id:'child',parent:'stage'},{...task,id:'grand',parent:'child'}),/多层/),
+  invalidPlan(q=>{q.items[0].parent='child';q.items.push({...task,id:'child',parent:'stage'})},/循环/),
   invalidPlan(q=>q.items[1].follow='false',/第 2 项安排/),
   invalidPlan(q=>q.items[1].critical=1,/第 2 项安排/),
   invalidPlan(q=>{q.view.span=0;q.items[1].p='p2'},/第 2 项安排/)

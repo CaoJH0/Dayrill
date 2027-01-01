@@ -48,6 +48,7 @@ node tests/v1.4-import.cjs
 node tests/v1.4-export.cjs
 node tests/v1.6-search.cjs
 node tests/v1.6.cjs
+node tests/v1.14.cjs
 ```
 
 命令末尾加 `chrome` 或 `msedge` 可只测一个浏览器，例如 `node tests/v1.4-import.cjs chrome`。测试使用虚构数据，在离线浏览器中运行。自动写入测试模拟文件选择器，真实授权、关闭重开和外部冲突还需按[验收清单](./docs/acceptance.md)检查。

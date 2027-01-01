@@ -24,3 +24,4 @@
 !/tests/v1.6-perf.cjs
 !/tests/v1.6-search.cjs
 !/tests/v1.4-export.cjs
+!/tests/v1.14.cjs

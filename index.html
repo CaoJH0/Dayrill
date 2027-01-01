@@ -184,12 +184,18 @@ input.editname{border:1px solid #508e7b;border-radius:7px;flex:1;min-width:0;pad
 .hit:hover:not(:disabled){background:transparent}
 .hit:focus-visible{outline-offset:2px}
 .period{width:16px;margin-left:-8px;z-index:1;cursor:grab}
+.tag.child{font-weight:500;gap:10px}
+.tag.child time{font:12px/1.4 var(--mono);flex:none;color:var(--muted)}
+.tag.child.on .title{color:var(--orange);text-decoration-color:#edbda9}
 .period:before{content:"";position:absolute;inset:0 auto 0 50%;transform:translateX(-50%);width:5.8px;border-radius:4px;background:var(--stem)}
 .period.on:before,.period:focus-visible:before{box-shadow:0 0 0 4px #33826c22;background:var(--accent)}
 .grip{position:absolute;width:24px;left:-5px;height:min(9px,32%);min-height:2px;cursor:ns-resize;border-radius:4px;z-index:5}
+.period:is(.branch,.trunk) .grip{width:14px;left:1px}
 .grip[data-edge="a"]{top:-2px}
 .grip[data-edge="b"]{bottom:-2px}
 .period.on .grip:after,.period:focus-visible .grip:after{content:"";position:absolute;left:7px;width:10px;height:3px;background:#185849;border:1px solid white;border-radius:3px;top:calc(50% - 2px)}
+.period:is(.branch,.trunk) .grip:after{left:2px}
+.period.branch .grip:after{background:var(--orange)}
 #quickNode{position:absolute;z-index:3;width:36px;height:30px;transform:translateY(-50%);padding:0 0 0 5px;color:white;background:none}
 #quickNode svg{width:24px;height:24px;border-radius:50%;padding:3px;box-shadow:0 0 0 2px white,0 2px 6px #152e2933;background:var(--bar)}
 #quickNode:hover svg{background:var(--accent)}
@@ -203,10 +209,10 @@ input.editname{border:1px solid #508e7b;border-radius:7px;flex:1;min-width:0;pad
 #hint.compact #nodePreview~*{display:none}
 .point{width:20px;height:20px;margin:-10px;z-index:3;cursor:grab}
 .point:after{content:"";display:block;margin:auto;width:10px;height:10px;background:var(--pin);border-radius:50%;box-shadow:0 0 0 2px #fff}
-.point.in:after{width:6px;height:6px;background:white;border:2px solid var(--pin)}
+.point.in:after,.period.branch:before{box-sizing:border-box;width:10px;background:white;border:2px solid var(--pin);border-radius:99px;box-shadow:0 0 0 2px white}
 .point.critical:not(.group):after{border-radius:2px;transform:rotate(45deg)}
 .critical-mark{color:var(--orange);font-size:11px;margin-right:4px}
-.point.on:after,.point:focus-visible:after{box-shadow:0 0 0 2px #fff,0 0 0 5px #c8512429}
+.point.on:after,.point:focus-visible:after,.period.branch:is(.on,.located,.moving,:focus-visible):before{box-shadow:0 0 0 2px #fff,0 0 0 5px #c8512429}
 .point.group{background:var(--pin);border-radius:50%;height:20px;width:20px;color:white;font:600 13px "Segoe UI",sans-serif;box-shadow:0 0 0 2px white;text-align:center;cursor:pointer}
 .point.group:after{display:none}
 .mute .point.group{background:#a15d3b}
@@ -232,7 +238,7 @@ input.editname{border:1px solid #508e7b;border-radius:7px;flex:1;min-width:0;pad
 .late{font-size:11.5px;font-weight:500;line-height:1.45;color:#ac421d;background:#fff2eb;padding:1px 4px;border-radius:4px;flex:none}
 #plot.dragging,#plot.dragging *{cursor:grabbing}
 #plot.dragging .hit{pointer-events:none}
-#plot.dragging .moving:before,#plot.dragging .moving:after{background:#226456;box-shadow:0 0 0 4px #5eac8d36}
+#plot.dragging .moving:not(.branch):before,#plot.dragging .moving:after{background:#226456;box-shadow:0 0 0 4px #5eac8d36}
 #plot.dragging .moving.tag{color:var(--accent)}
 .tmp{position:absolute;padding:0;z-index:5;pointer-events:none;border-radius:7px;width:7px;background:#267b66bb;box-shadow:0 0 0 5px #45806a1c;transform:translateX(-50%)}
 .empty{position:absolute;top:40%;left:50%;transform:translate(-50%,-50%);border-radius:22px;background:#fffffff5;color:#526962;pointer-events:none;box-shadow:0 0 0 1px #e8eeeb,0 3px 12px #24443706;display:flex;gap:10px;align-items:center;font-size:14px;line-height:1;padding:13px 20px;white-space:nowrap;z-index:1}
@@ -246,7 +252,10 @@ footer svg{width:16px}
 .key span{gap:8px;white-space:nowrap}
 .key i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--orange)}
 .key .dash{height:14px;width:4px;border-radius:3px;background:var(--bar)}
+.key .branch-key{display:none}
+@media(min-width:760px){main:has(.period.branch) .branch-key{display:flex}}
 .key .ring{width:9px;height:9px;background:white;border:1.8px solid var(--orange)}
+.branch-key .ring{height:18px;border-radius:9px}
 .usage{gap:9px}
 #help{margin-left:-15px}
 .fileActions{display:flex;align-items:center;gap:4px}
@@ -280,7 +289,13 @@ button.itemline{padding:7px 6px}
 #linked .preview-node{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px}
 #linked .preview-node time{grid-column:1/-1;color:var(--accent);font:13px/1.5 var(--mono)}
 #linked .preview-node small{color:var(--muted);text-align:right}
-#linked .preview-node .outside{color:#ac421e}
+.itemline .outside,#dayInfo .outside,#linked .preview-node .outside{color:#ac421e}
+#linked .nested{padding-left:18px;border-left:2px solid #dfebe5}
+#linked .line{flex-wrap:wrap;gap:4px}
+#linked .subhead{margin-right:auto}
+#linked .mini{padding-inline:4px}
+#linked .preview-node time{white-space:normal;overflow-wrap:anywhere}
+#linked .preview-node small{flex:initial;max-width:132px}
 .mini{font-size:13px;color:var(--accent);font-weight:500;padding:4px 6px}
 .mini svg{width:14px}
 form{margin:0}
@@ -300,6 +315,10 @@ input.big:focus{border-color:var(--bar)}
 .formfoot{display:flex;align-items:center;gap:7px;margin-top:15px}
 .formfoot button{padding:7px 12px}
 .formfoot .left{margin-right:auto}
+#pop:has(.editFoot){scroll-padding-bottom:72px}
+.editFoot{position:sticky;bottom:-18px;background:white;padding:8px 0 18px;margin:7px 0 -18px;box-shadow:0 -6px 8px -7px #28473725}
+.editFoot .formfoot{margin-top:0}
+.editFoot .error{margin:0 0 8px}
 .warntext,.error,button.danger{color:#b23e1d}
 button.danger{padding-left:5px;padding-right:5px}
 button.danger:hover:not(:disabled){color:#a53212;background:#fff0e9}
@@ -463,7 +482,8 @@ button.danger:hover:not(:disabled){color:#a53212;background:#fff0e9}
 @media(max-width:340px){.actions .ico{width:24px}#span{min-width:47px}#storage{max-width:calc(100% - 240px)}}
 @media(max-height:720px){
  #pop:has(#edit){padding:12px 14px}
- #edit .field,#edit .formfoot{margin-top:7px}
+ #edit .field{margin-top:7px}
+ .editFoot{bottom:-12px;margin:0 0 -12px;padding:7px 0 12px}
  #edit #linked{margin-top:8px;padding-top:6px}
  #edit textarea{height:68px}
 }
@@ -518,7 +538,7 @@ button.danger:hover:not(:disabled){color:#a53212;background:#fff0e9}
     </div>
   </div>
   <footer>
-    <div class="key"><span><i class="dash"></i>持续任务</span><span><i></i>独立节点</span><span><i class="ring"></i>关联节点</span></div>
+    <div class="key"><span><i class="dash"></i>持续任务</span><span><i></i>独立节点</span><span><i class="ring"></i>关联节点</span><span class="branch-key"><i class="ring"></i>子任务</span></div>
     <div class="usage">滚轮浏览<span>·</span>Ctrl + 滚轮缩放</div>
     <button id="restoreProjects" data-icon="columns" hidden>恢复全部项目<span></span></button>
     <div class="fileActions">
@@ -842,6 +862,9 @@ const md=d=>(month(d)+1)+' 月 '+dom(d)+' 日',pad=n=>String(n).padStart(2,'0');
 const when=d=>year(d)+' 年 '+md(d);
 const duration=o=>o.b-o.a+1;
 const task=o=>o.b!=null;
+const subtask=o=>task(o)&&!!o.parent;
+const outside=(o,owner)=>o.a<owner.a||(o.b??o.a)>owner.b;
+const kindOf=o=>task(o)?(o.parent?'子任务':'持续任务'):o.parent?'关联节点':'独立节点';
 const periodText=o=>!task(o)?when(o.a):when(o.a)+' – '+(year(o.b)===year(o.a)?md(o.b):when(o.b))+' · '+duration(o)+' 天';
 const states=['未开始','进行中','已完成'];
 const minDay=day(1000,0),maxDay=day(9999,11,31);
@@ -965,9 +988,11 @@ function commitDuplicate(source,items){
     copy.title=base.slice(0,160-suffix.length).replace(/[\uD800-\uDBFF]$/,'').trimEnd()+suffix;
     if(!names.has(copy.title))break;
   }
-  // 从完整排期取所有关联节点，包含筛选隐藏和工期外的节点。
+  // 两次遍历让节点可以排在所属子任务之前。复制单个子任务时仍归属原主任务。
   const next={...model,items:[...model.items,copy]};
-  for(const node of items)if(node.parent===source.id)next.items.push({...node,id:uid(),parent:copy.id});
+  const ids=new Map([[source.id,copy.id]]);
+  for(const o of items)if(o.parent===source.id&&task(o))ids.set(o.id,uid());
+  for(const o of items)if(ids.has(o.parent))next.items.push({...o,id:ids.get(o.id)||uid(),parent:ids.get(o.parent)});
   if(active)closeCard();
   return commit(next,copy,{highlight:true});
 }
@@ -1114,6 +1139,19 @@ function indexItems(items){
   }
   for(const nodes of children.values())nodes.sort((a,b)=>a.a-b.a);
 }
+// 默认在主线上拉长关联节点。跨过主任务的节点或与其他子任务重叠时才让出位置。
+function placeBranches(branches,nodes){
+  const tracks=[-Infinity];
+  let pin=0;
+  for(const c of branches.sort((l,r)=>l.a-r.a||r.b-l.b)){
+    while(pin<nodes.length&&nodes[pin].a<c.a)pin++;
+    let i=pin<nodes.length&&nodes[pin].a<=c.b?1:0;
+    while(i<tracks.length&&tracks[i]>=c.a)i++;
+    c.depth=i;
+    tracks[i]=c.b;
+  }
+  return tracks.length-1;
+}
 function arrange(p,changes){
   let items=byProject.get(p.id)||[];
   const updated=o=>changes.get(o.id)||o;
@@ -1121,16 +1159,29 @@ function arrange(p,changes){
   if(filterMode)items=items.filter(o=>matchesFilter(o)||o.id===drag?.id);
   const visibleIds=filterMode?new Set(items.map(o=>o.id)):indices;
   const slots=[],solos=[];
-  for(const o of items){
-    // 所属任务被筛掉时，仍在节点自己的日期显示它，保留原关联。
-    if(visibleIds.has(o.parent))continue;
-    if(!task(o)){solos.push(o);continue}
+  function track(o){
     let nodes=children.get(o.id)||[];
     if(filterMode)nodes=nodes.filter(n=>visibleIds.has(n.id));
     if(changes&&nodes.length)nodes=nodes.map(updated).sort((a,b)=>a.a-b.a);
-    const a=Math.min(o.a,nodes[0]?.a??o.a), b=Math.max(o.b,nodes.at(-1)?.a??o.b);
-    if(b<Math.floor(start+1e-6)||a>=Math.ceil(start+span-1e-6))continue;
-    slots.push({o,a,b,nodes,groups:clusters(nodes)});
+    const branches=nodes.filter(task).map(track);
+    if(branches.length)nodes=nodes.filter(n=>!task(n));
+    let a=Math.min(o.a,nodes[0]?.a??o.a),b=Math.max(o.b,nodes.at(-1)?.a??o.b);
+    // 固定节点在工期外时也要为它留出位置。
+    const levels=placeBranches(branches,nodes);
+    for(const child of branches){
+      a=Math.min(a,child.a);b=Math.max(b,child.b);
+    }
+    const groups=clusters(nodes);
+    const reach=levels?spaceBranches(groups,branches,levels):0;
+    return {o,a,b,nodes,groups,branches,reach};
+  }
+  for(const o of items){
+    // 所属任务被筛掉时，子任务及其节点仍可独立显示。
+    if(visibleIds.has(o.parent))continue;
+    if(!task(o)){solos.push(o);continue}
+    const entry=track(o);
+    if(entry.b<Math.floor(start+1e-6)||entry.a>=Math.ceil(start+span-1e-6))continue;
+    slots.push(entry);
   }
   for(const g of clusters(solos.sort((a,b)=>a.a-b.a)))slots.push({a:g[0].a,b:g.at(-1).a,groups:[g]});
   slots.sort((a,b)=>a.a-b.a||b.b-a.b);
@@ -1144,10 +1195,33 @@ function arrange(p,changes){
   }
   return {p,slots,max,count:items.length};
 }
+// 相邻轨道上的节点接近时才加宽间距。
+const branchGap=15;
+function spaceBranches(groups,branches,levels){
+  const gaps=Array(levels+1).fill(branchGap),pins=[],last=Array(levels+1).fill(-Infinity);
+  function collect(rows,level){
+    for(const g of rows)pins.push({level,y:dayY((g[0].a+g.at(-1).a)/2)});
+  }
+  collect(groups,0);
+  for(const child of branches)collect(child.groups,child.depth);
+  for(const {level,y} of pins.sort((a,b)=>a.y-b.y)){
+    if(level>0&&y-last[level-1]<20)gaps[level]=21;
+    if(level<levels&&y-last[level+1]<20)gaps[level+1]=21;
+    last[level]=y;
+  }
+  gaps[0]=0;
+  for(let i=1;i<=levels;i++)gaps[i]+=gaps[i-1];
+  for(const child of branches)child.offset=gaps[child.depth];
+  return gaps[levels];
+}
 function laneMinimum({max,slots,folded},paired){
   if(folded)return 40;
   let width=Math.max(paired?110:173,max*90+6);
-  for(const {o,set} of slots)if(o&&set.n>1&&late(o))width=Math.max(width,set.n*127+6);
+  for(const {o,set,reach,branches} of slots){
+    if(!o)continue;
+    if(set.n>1&&late(o))width=Math.max(width,set.n*127+6);
+    if(branches.length)width=Math.max(width,set.n*(reach+(branches.some(c=>late(c.o)||outside(c.o,o))?162:117))+9);
+  }
   return width;
 }
 const emph=p=>(!focusId?'all':p.id===focusId?'sel':'mute')+(expanded(p.id)?'':' folded');
@@ -1207,57 +1281,82 @@ function drawLane({p,slots,folded},width){
   if(folded)return '<div class="lane '+emph(p)+'" data-p="'+esc(p.id)+'">'+
     '<button class="expand-project" title="展开'+esc(p.name)+'" aria-label="展开'+esc(p.name)+'"><span>'+esc(p.name)+'</span></button></div>';
   const out=['<div class="lane '+emph(p)+'" data-p="'+esc(p.id)+'"><i class="rail"></i>'];
-  const labels=[],pins=[],lastPin=new Map();
+  const labels=[],rawPins=[],pins=[];
   const attr=(group,name)=>{
     const key=group.map(node=>node.id).join(',');
     return ' data-key="'+esc(key)+'" aria-label="'+esc(name)+'"';
   };
-  for(const {o,nodes,groups,set,slot} of slots){
-    const gap=(width-9)/set.n,x=18+gap*slot,w=Math.max(37,gap-29);
-    if(o){
-      const y0=startY(o.a),y1=startY(o.b+1);
-      const link=(from,to)=>{
-        const y=Math.max(-5,from),end=Math.min(viewH+5,to);
-        if(end>y)out.push('<i class="link" style="left:'+x+'px;top:'+y+'px;height:'+(end-y)+'px"></i>');
-      };
-      if(nodes.length){
-        if(nodes[0].a<o.a)link(dayY(nodes[0].a),y0);
-        if(nodes.at(-1).a>o.b)link(y1,dayY(nodes.at(-1).a));
+  for(const base of slots){
+    const gap=(width-9)/base.set.n,root=18+gap*base.slot;
+    const reach=base.reach||0;
+    const w=Math.max(37,gap-29-reach);
+    drawTrack(base);
+    for(const branch of base.branches||[])drawTrack(branch);
+    function drawTrack({o,nodes,groups,branches,offset:dx=0}){
+      const x=root+dx,textX=root+reach+15;
+      // 主任务名称贴近主线。起始位置有分支时才让出空间。
+      const inset=y=>o===base.o&&reach&&!branches.some(c=>startY(c.o.a)<y+14&&startY(c.o.b+1)>y-14)?reach:0;
+      if(o){
+        // 将空心圆的上下两端分别对准首尾两天。端点已有节点时让出手柄的位置。
+        const child=subtask(o);
+        const pad=day=>child?Math.max(0,step/2-(nodes.some(n=>n.a===day)?13:5)):0;
+        const y0=startY(o.a)+pad(o.a),y1=startY(o.b+1)-pad(o.b);
+        const link=(from,to)=>{
+          const y=Math.max(-5,from),end=Math.min(viewH+5,to);
+          if(end>y)out.push('<i class="link" style="left:'+x+'px;top:'+y+'px;height:'+(end-y)+'px"></i>');
+        };
+        const before=nodes.length?dayY(nodes[0].a):y0,after=nodes.length?dayY(nodes.at(-1).a):y1;
+        let low=before,high=after;
+        for(const c of branches){
+          low=Math.min(low,dayY(c.o.a));
+          high=Math.max(high,dayY(c.o.b));
+        }
+        link(low,y0);link(y1,high);
+        if(y1>=5&&y0<=viewH-5&&o.b>=Math.floor(start+1e-6)&&o.a<Math.ceil(start+span-1e-6)){
+          const y=Math.max(-12,y0),h=Math.max(2,Math.min(y1,viewH+12)-y);
+          const owner=o===base.o?find(o.parent):base.o;
+          const beyond=child&&outside(o,owner);
+          const kind=child?' branch':branches.length?' trunk':'';
+          const desc=(child?'子任务，'+owner.title+'，':'')+o.title+'，'+periodText(o)+(beyond?'，工期外':'');
+          out.push('<button class="hit period'+kind+(drag?.id===o.id?' moving':'')+'"'+attr([o],desc)+
+            ' style="left:'+x+'px;top:'+y+'px;height:'+h+'px">'+
+            (y0>=0?'<span class="grip" data-edge="a"></span>':'')+(y1<=viewH?'<span class="grip" data-edge="b"></span>':'')+'</button>');
+          const center=child?clamp((y+y+h)/2,13,viewH-13):Math.max(13,y0+Math.min(8,step/2));
+          const offset=inset(center);
+          labels.push({x:textX-offset,w:w+offset,y:center,arr:[o],name:o.title,kind:child?'child':'t',beyond});
+        }
       }
-      if(y1>=5&&y0<=viewH-5&&o.b>=Math.floor(start+1e-6)&&o.a<Math.ceil(start+span-1e-6)){
-        const y=Math.max(-12,y0),h=Math.max(2,Math.min(y1,viewH+12)-y);
-        out.push('<button class="hit period'+(drag?.id===o.id?' moving':'')+'"'+attr([o],o.title+'，'+periodText(o))+
-          ' style="left:'+x+'px;top:'+y+'px;height:'+h+'px">'+
-          (y0>=0?'<span class="grip" data-edge="a"></span>':'')+(y1<=viewH?'<span class="grip" data-edge="b"></span>':'')+'</button>');
-        labels.push({x:x+15,w,y:Math.max(13,y0+Math.min(8,step/2)),arr:[o],name:o.title,kind:'t'});
-      }
-    }
-    for(const group of groups){
-      // 同一轨道上的相邻任务也可能出现相互遮挡的圆点。只合并显示，不改节点所属任务。
-      const prev=lastPin.get(x),y=(dayY(group[0].a)+dayY(group.at(-1).a))/2;
-      if(prev&&y-prev.y<22){
-        prev.group.push(...group);
-        prev.y=(dayY(prev.group[0].a)+dayY(group.at(-1).a))/2;
-        prev.w=Math.min(prev.w,w);
-      }else{
-        const pin={x,w,y,group:group.slice()};
-        pins.push(pin);lastPin.set(x,pin);
+      for(const group of groups){
+        const y=(dayY(group[0].a)+dayY(group.at(-1).a))/2,offset=inset(y);
+        rawPins.push({x,textX:textX-offset,w:w+offset,y,group});
       }
     }
   }
-  for(const {x,w,y,group} of pins){
+  // 主任务与子任务可能共用轨道。按位置合并真正挤在一起的节点，保留各自的归属。
+  for(const pin of rawPins.sort((a,b)=>a.x-b.x||a.y-b.y)){
+    const prev=pins.at(-1);
+    if(prev&&prev.x===pin.x&&pin.y-prev.y<22){
+      prev.group.push(...pin.group);
+      prev.y=(dayY(prev.group[0].a)+dayY(pin.group.at(-1).a))/2;
+      prev.textX=Math.max(prev.textX,pin.textX);
+      prev.w=Math.min(prev.w,pin.w);
+    }else pins.push({...pin,group:pin.group.slice()});
+  }
+  for(const {x,textX,w,y,group} of pins){
     const item=group[0],multi=group.length>1;
     out.push('<button class="hit point'+(item.parent?' in':'')+(item.critical?' critical':'')+(multi?' group':'')+(drag?.id===item.id?' moving':'')+'"'+
       attr(group,multi?group.length+' 个节点':(item.critical?'关键节点，':'')+item.title+'，'+when(item.a))+' style="left:'+x+'px;top:'+y+'px">'+(multi?group.length:'')+'</button>');
-    labels.push({x:x+15,w,y,arr:group,name:item.title+(multi?' 等':''),kind:multi?'multi':(item.parent?'':'solo')});
+    labels.push({x:textX,w,y,arr:group,name:item.title+(multi?' 等':''),kind:multi?'multi':(item.parent?'':'solo')});
   }
   for(const l of placeLabels(labels)){
     const o=l.arr[0],flag=late(o),bundle=l.bundle;
     const badge=bundle?'<span class="count'+(l.arr.some(late)?' overdue':'')+'">+'+(l.arr.length-1)+'</span>':
-      flag?(l.w>110?lateTag(o):'<span class="late">+'+flag+'天</span>'):'';
+      l.beyond?'<span class="late">工期外</span>':
+      flag?(l.w>110?lateTag(o):'<span class="late">+'+flag+'天</span>'):
+      l.kind==='child'&&l.w>o.title.length*17+104?'<time>'+shortDate(o.a)+(o.a===o.b?'':' – '+shortDate(o.b))+'</time>':'';
     const cls=(bundle?'multi bundle':l.kind)+(l.arr.every(t=>t.status==='已完成')?' done':'')+(l.w<97?' tight':'')+(drag?.id===o.id?' moving':'');
     const key=l.arr.map(node=>node.id).join(',');
-    const label=bundle?o.title+' 等 '+l.arr.length+' 项安排，单击查看全部':l.arr.length===1?o.title+'，'+periodText(o):l.arr.length+' 个节点';
+    const label=bundle?o.title+' 等 '+l.arr.length+' 项安排，单击查看全部':l.arr.length===1?(subtask(o)?'子任务，':'')+o.title+'，'+periodText(o):l.arr.length+' 个节点';
     out.push('<button class="hit tag '+cls+'" data-key="'+esc(key)+'" aria-label="'+esc(label)+
       '" style="top:'+l.pos+'px;left:'+l.x+'px;max-width:'+l.w+'px"><span class="title">'+esc(bundle?o.title:l.name)+'</span>'+badge+'</button>');
   }
@@ -1367,9 +1466,10 @@ function hideHint(){
 const shortDate=d=>iso(d).slice(5).replace('-','/');
 const listRow=(o,button=false,showOwner=false)=>{
   const tag=button?'button':'div';
-  const mark=o.parent&&o.follow===false?'<small>日期固定</small>':'';
+  const mark=o.parent?(outside(o,find(o.parent))?'<small class="outside">工期外</small>':o.follow===false?'<small>日期固定</small>':''):'';
   const diamond=o.critical?'<span class="critical-mark" aria-label="关键节点">◆</span>':'';
-  const owner=showOwner&&o.parent?'<span class="owner">'+esc(indices.get(o.parent)?.title)+'</span>':'';
+  const detail=showOwner&&o.parent?esc(find(o.parent).title):subtask(o)?'子任务':'';
+  const owner=detail?'<span class="owner">'+detail+'</span>':'';
   const date=task(o)&&o.a!==o.b?shortDate(o.a)+'–'+shortDate(o.b):shortDate(o.a);
   return '<'+tag+' class="itemline"'+(button?' type="button" data-open="'+esc(o.id)+'"':'')+'>'+
     '<time>'+date+'</time><span class="'+(button?'text':'clip')+'">'+diamond+esc(o.title)+owner+'</span>'+mark+lateTag(o)+'</'+tag+'>';
@@ -1384,21 +1484,22 @@ function showHint(el,e){
   const key=el.dataset.key,arr=groupData(key),o=arr[0];
   if(!o)return;
   const mixed=mixedGroup(arr),parent=!mixed&&indices.get(o.parent),nodes=children.get(o.id)||[];
-  const kind=arr.length>1?arr.length+(arr.some(task)?' 项安排':' 个节点'):task(o)?'持续任务':o.critical?'关键节点':parent?'关联节点':'独立节点';
+  const kind=arr.length>1?arr.length+(arr.some(task)?' 项安排':' 个节点'):o.critical?'关键节点':kindOf(o);
   const sub='<span class="clip">'+esc(projectNames.get(o.p))+' · '+kind+'</span>';
   const body=arr.length>1?listPreview(arr,mixed):
     '<h2>'+esc(o.title)+'</h2><div class="meta">'+periodText(o)+'</div>'+
     (o.note?'<div class="notes">'+esc(o.note)+'</div>':'')+
-    (nodes.length?'<div class="divide"><div class="subhead">关联节点 · '+nodes.length+'</div>'+listPreview(nodes)+'</div>':'');
-  hint.innerHTML=(quick?'<div id="nodePreview"><b class="clip">'+esc(quick.label)+'</b><small>Shift + 单击添加关联节点，或点线旁的「＋」</small></div>':'')+
+    (nodes.length?'<div class="divide"><div class="subhead">'+(nodes.some(task)?'子任务与节点':'关联节点')+' · '+nodes.length+'</div>'+listPreview(nodes)+'</div>':'');
+  hint.innerHTML=(quick?'<div id="nodePreview"><b class="clip">'+esc(quick.label)+'</b><small>Shift + 单击或点「＋」添加节点'+(o.parent?'':'，可切换为子任务')+'</small></div>':'')+
     '<div class="header">'+sub+(arr.length===1?'<div class="labels"><span class="pill">'+esc(o.status)+'</span>'+lateTag(o)+'</div>':'')+'</div>'+
-    body+(parent?'<div class="divide meta">所属任务　'+esc(parent.title)+(arr.length===1?'<div class="minor">'+(o.follow===false?'日期固定':'跟随任务移动')+((o.a<parent.a||o.a>parent.b)?' · 在任务范围外':'')+'</div>':'')+'</div>':'');
+    body+(parent?'<div class="divide meta">所属任务　'+esc(parent.title)+(arr.length===1?'<div class="minor">'+(o.follow===false?'日期固定':'跟随任务移动')+(outside(o,parent)?' · 工期外':'')+'</div>':'')+'</div>':'');
   hoverKey=key;hint.hidden=false;
   positionHint(el,e);glow(key);
 }
 function positionHint(el,e){
   const a=hitAnchor(el,e);
   if(quick){
+    quickButton.hidden=false;
     // 横向放不下详情时，把日期提示放在线旁按钮的上方或下方。
     const button=quickButton.getBoundingClientRect();
     const x=clamp(a.x,12,innerWidth-hint.offsetWidth-12);
@@ -1428,7 +1529,8 @@ function previewQuick(el,e){
   quick={el,item,day,label};
   showGuide(day);
   if(quickButton.parentElement!==el.parentElement)el.parentElement.append(quickButton);
-  quickButton.hidden=false;
+  // 横向经过分支时，先让指针到达相邻线，再显示快捷按钮。
+  quickButton.hidden=hint.hidden&&el.matches('.trunk,.branch');
   quickButton.setAttribute('aria-label','添加关联节点，'+label);
   quickButton.classList.toggle('left',left);
   quickButton.style.left=(parseFloat(el.style.left)+(left?-44:8))+'px';
@@ -1575,76 +1677,101 @@ function create(p,a,b,place,parent=''){
   if(parent){seed.parent=parent;seed.follow=true}
   editItem(seed,place,true);
 }
-// 任务整体平移才带动跟随节点。卡片、拖动和提交都用同一份规则，包括被筛掉的节点。
-function nodeChanges(source,item){
-  const changes=new Map(),nodes=children.get(source.id);
-  if(!nodes)return {changes,summary:[]};
-  const shift=duration(item)===duration(source)?item.a-source.a:0;
-  let moved=0,fixed=0,hidden=0,outside=0,invalid;
-  for(const n of nodes){
-    const a=n.follow===false?n.a:n.a+shift;
-    if(!valid(a))invalid??=n;
-    if(a!==n.a||item.p!==n.p)changes.set(n.id,{...n,a,p:item.p});
-    if(a!==n.a)moved++;
-    if(n.follow===false)fixed++;
-    if(!matchesFilter(changes.get(n.id)||n))hidden++;
-    if(n.a>=source.a&&n.a<=source.b&&(a<item.a||a>item.b))outside++;
+// 按归属顺序处理，让每个节点只依据直属任务的实际位移改期。
+function dependents(id){
+  const direct=children.get(id)||[];
+  if(!direct.some(task))return direct;
+  const all=[];
+  for(const o of direct){
+    all.push(o);
+    if(task(o))all.push(...(children.get(o.id)||[]));
   }
-  const info=[shift?'随任务移动 '+moved:'节点日期不变'];
+  return all;
+}
+function moveImpact(source,item){
+  const changes=new Map(),all=dependents(source.id);
+  if(!all.length)return {changes,summary:[]};
+  const shift=duration(item)===duration(source)?item.a-source.a:0;
+  let moved=0,fixed=0,hidden=0,beyond=0,invalid;
+  for(const o of all){
+    const owner=find(o.parent),nextOwner=owner===source?item:changes.get(owner.id)||owner;
+    const delta=o.follow===false?0:owner===source?shift:nextOwner.a-owner.a;
+    let next=o;
+    if(delta||item.p!==o.p){
+      next={...o,p:item.p,a:o.a+delta};
+      if(task(o))next.b=o.b+delta;
+      changes.set(o.id,next);
+    }
+    if(!valid(next.a)||!valid(next.b??next.a))invalid??=o;
+    if(delta)moved++;
+    if(o.follow===false)fixed++;
+    if(!matchesFilter(next))hidden++;
+    if(!outside(o,owner)&&outside(next,nextOwner))beyond++;
+  }
+  const info=[shift?'随任务移动 '+moved:all.some(task)?'关联日期不变':'节点日期不变'];
   if(fixed)info.push('日期固定 '+fixed);
   if(hidden)info.push('已筛掉 '+hidden);
-  if(outside)info.push('新增工期外 '+outside);
+  if(beyond)info.push('新增工期外 '+beyond);
   return {changes,summary:info,invalid};
 }
 
-function previewNode(n,item,changes){
-  const next=changes.get(n.id)||n,changed=next.a!==n.a;
-  const format=year(n.a)===year(next.a)&&year(n.a)===year(item.a)?shortDate:iso;
-  const date=format(n.a)+(changed?' → '+(valid(next.a)?format(next.a):'超出范围'):'');
-  const outside=next.a<item.a||next.a>item.b;
-  const labels=[n.follow===false?'日期固定':'',!matchesFilter(next)?'已筛掉':''].filter(Boolean);
-  if(outside)labels.push('<span class="outside">工期外</span>');
-  return '<button type="button" class="itemline preview-node" data-open="'+esc(n.id)+'">'+
-    '<span class="text">'+(n.critical?'<span class="critical-mark" aria-label="关键节点">◆</span>':'')+esc(n.title)+'</span>'+
+function previewChange(o,item,changes){
+  const next=changes.get(o.id)||o,owner=o.parent===item.id?item:changes.get(o.parent)||find(o.parent);
+  const format=[o.a,o.b,next.a,next.b].every(d=>d==null||year(d)===year(item.a))?shortDate:iso;
+  const range=t=>!valid(t.a)||!valid(t.b??t.a)?'超出范围':format(t.a)+(task(t)?'–'+format(t.b):'');
+  const date=range(o)+(next.a!==o.a?' → '+range(next):'');
+  const labels=[task(o)?'子任务':'',o.follow===false?'日期固定':'',!matchesFilter(next)?'已筛掉':''].filter(Boolean);
+  if(outside(next,owner))labels.push('<span class="outside">工期外</span>');
+  return '<button type="button" class="itemline preview-node'+(o.parent===item.id?'':' nested')+'" data-open="'+esc(o.id)+'">'+
+    '<span class="text">'+(o.critical?'<span class="critical-mark" aria-label="关键节点">◆</span>':'')+esc(o.title)+'</span>'+
     '<small>'+labels.join(' · ')+'</small><time>'+date+'</time></button>';
 }
 
 function editItem(source,place,fresh){
   let isPeriod=task(source);
-  const connected=children.get(source.id)||[],originalKind=isPeriod?'持续任务':source.parent?'关联节点':'独立节点';
+  const connected=dependents(source.id),hasSubs=connected.some(task),originalKind=kindOf(source);
+  const switchLinked=fresh&&source.parent&&!find(source.parent).parent;
+  const groupTitle=hasSubs?'子任务与节点':'关联节点';
+  const related=()=>connected.map(o=>listRow(o,true,o.parent!==source.id)).join('');
   if(readOnly){
     const owner=find(source.parent);
     showCard(head(originalKind+' · 只读')+'<h2>'+esc(source.title)+'</h2>'+
       '<div class="meta">'+esc(projectNames.get(source.p))+' · '+esc(source.status)+lateTag(source)+'</div>'+
       '<div class="meta">'+periodText(source)+(source.critical?' · 关键节点':'')+'</div>'+
       (source.note?'<div class="notes">'+esc(source.note)+'</div>':'')+
-      (owner?'<div class="divide">所属任务 · '+(source.follow===false?'日期固定':'跟随任务移动')+listRow(owner,true)+'</div>':'')+
-      (connected.length?'<div class="divide">关联节点 · '+connected.length+connected.map(o=>listRow(o,true)).join('')+'</div>':''),place,{key:source.id});
+      (owner?'<div class="divide">所属任务 · '+(source.follow===false?'日期固定':'跟随任务移动')+(outside(source,owner)?' · 工期外':'')+listRow(owner,true)+'</div>':'')+
+      (connected.length?'<div class="divide">'+groupTitle+' · '+connected.length+related()+'</div>':''),place,{key:source.id});
     return;
   }
-  const switcher='<div class="switch">'+action('node','节点')+action('task','持续任务')+'</div>';
-  const linked='<div class="divide" id="linked"><div class="line"><span class="subhead">关联节点'+(connected.length?' · '+connected.length:'')+'</span>'+
-    action('add',icon('plus')+'添加节点','mini')+'</div><div id="moveImpact" class="minor" role="status" hidden></div>'+
-    '<div id="linkedItems">'+connected.map(o=>listRow(o,true)).join('')+'</div></div>';
-  const markup=(fresh&&!source.parent?'<div class="header">'+switcher+action('cancel',icon('close'),'ico')+'</div>':head((fresh?'新建':'编辑')+originalKind))+
+  const switcher='<div class="switch" aria-label="安排类型">'+action('node',switchLinked?'关联节点':'节点')+action('task',switchLinked?'子任务':'持续任务')+'</div>';
+  const linked='<div class="divide" id="linked"><div class="line"><span class="subhead">'+groupTitle+(connected.length?' · '+connected.length:'')+'</span>'+
+    action('subtask',icon('plus')+'子任务','mini')+action('add',icon('plus')+'添加节点','mini')+'</div>'+
+    '<div id="moveImpact" class="minor" role="status" hidden></div><div id="linkedItems">'+related()+'</div></div>';
+  const markup=(fresh&&(!source.parent||switchLinked)?'<div class="header">'+switcher+action('cancel',icon('close'),'ico')+'</div>':head((fresh?'新建':'编辑')+originalKind))+
     '<form id="edit" novalidate><input type="text" id="title" aria-label="名称" class="big" autocomplete="off" placeholder="输入名称" maxlength="160" value="'+esc(source.title)+'">'+
     '<div class="row">'+field('项目','<select id="owner">'+opts(model.projects.map(p=>[p.id,p.name]),source.p)+'</select>')+
     field('状态','<select id="progress">'+opts(states.map(s=>[s,s]),source.status)+'</select>')+'</div>'+
     '<div class="row">'+field('<span id="fromLabel">日期</span>',dateInput('from',source.a))+
-    field('结束日',dateInput('to',source.b??Math.min(maxDay,source.a+6)),'endField')+'</div>'+
+    field('结束日',dateInput('to',source.b??(switchLinked?Math.max(source.a,Math.min(source.a+3,find(source.parent).b)):Math.min(maxDay,source.a+6))),'endField')+'</div>'+
     '<div class="minor" id="dayInfo"></div>'+
     field('所属任务','<select id="association"></select>','parentField')+
     '<div class="nodeOptions" id="nodeOptions"><label class="check" id="lockField"><input id="follow" type="checkbox"'+(source.follow===false?'':' checked')+'>跟随任务移动</label>'+
     '<label class="check"><input id="critical" type="checkbox"'+(source.critical?' checked':'')+'>关键节点</label></div>'+
-    field('备注','<textarea id="note" rows="3" placeholder="添加详情…"></textarea>')+linked+formFoot(!fresh,'完成',!fresh&&isPeriod)+'</form>';
+    field('备注','<textarea id="note" rows="3" placeholder="添加详情…"></textarea>')+linked+
+    '<div class="editFoot">'+formFoot(!fresh,'完成',!fresh&&isPeriod)+'</div></form>';
   const controller={key:fresh?'':source.id,save:()=>save(false),act:k=>{
-    if(k==='task'||k==='node'){isPeriod=k==='task';paint();return}
+    if(k==='task'||k==='node'){
+      const parent=$('association').value;
+      isPeriod=k==='task';owners(parent);selectParent();
+      $('title').focus({preventScroll:true});return;
+    }
     if(k==='delete'){confirmRemove(source);return}
     if(k==='duplicate'&&!fresh&&isPeriod&&!controller.removal)return save(true,true);
-    if(k==='add'){
-      const a=parse($('from').value),b=parse($('to').value);
+    if(k==='add'||k==='subtask'){
+      const a=parse($('from').value),b=parse($('to').value),day=clamp(today,a,b);
       if(!save(true))return;
-      const owner=find(source.id);closeCard();create(owner.p,clamp(today,a,b),null,place,owner.id);
+      const owner=find(source.id);closeCard();
+      create(owner.p,day,k==='subtask'?Math.min(day+3,b):null,place,owner.id);
     }
   }};
   showCard(markup,place,controller);
@@ -1653,17 +1780,26 @@ function editItem(source,place,fresh){
   const initialTitle=$('title').value,initialNote=$('note').value;
   let previewA=source.a,previewB=source.b;
   function owners(parent){
-    const options=model.items.filter(o=>o.p===$('owner').value&&task(o)&&o.id!==source.id).sort((a,b)=>a.a-b.a);
-    $('association').innerHTML=opts([['','无，独立节点'],...options.map(o=>[o.id,o.title+' · '+iso(o.a)])],parent||'');
+    const options=model.items.filter(o=>o.p===$('owner').value&&task(o)&&o.id!==source.id&&(!isPeriod||!o.parent&&!hasSubs)).sort((a,b)=>a.a-b.a);
+    const label=isPeriod?(switchLinked?'请选择主任务':'无，独立任务'):'无，独立节点';
+    $('association').innerHTML=opts([['',label],...options.map(o=>[o.id,o.title+' · '+iso(o.a)])],parent||'');
   }
   function paint(){
-    const a=parse($('from').value),b=parse($('to').value),parent=find($('association').value),isLinked=!isPeriod&&parent;
+    const a=parse($('from').value),b=parse($('to').value),parent=find($('association').value);
     $('fromLabel').textContent=isPeriod?'开始日':'日期';
-    $('lockField').hidden=!isLinked;$('parentField').hidden=isPeriod;
-    $('nodeOptions').hidden=isPeriod;
+    $('lockField').hidden=!parent;
+    $('parentField').hidden=isPeriod&&!switchLinked&&$('association').options.length===1;
+    $('parentField').firstChild.textContent=isPeriod?'所属主任务':'所属任务';
+    $('critical').parentElement.hidden=isPeriod;
+    $('nodeOptions').hidden=isPeriod&&!parent;
+    pop.querySelector('[data-act=subtask]').hidden=!!parent;
+    if(switchLinked)pop.setAttribute('aria-label',isPeriod?'新建子任务':'新建关联节点');
+    else if(!fresh&&isPeriod)pop.setAttribute('aria-label',parent?'编辑子任务':'编辑持续任务');
     $('endField').hidden=!isPeriod;$('linked').hidden=!isPeriod;
-    pop.querySelector('[data-act=task]')?.classList.toggle('current',isPeriod);
-    pop.querySelector('[data-act=node]')?.classList.toggle('current',!isPeriod);
+    for(const button of pop.querySelectorAll('.switch button')){
+      const selected=(button.dataset.act==='task')===isPeriod;
+      button.classList.toggle('current',selected);button.setAttribute('aria-pressed',selected);
+    }
     const info=$('dayInfo');
     info.textContent='';
     const rangeValid=isPeriod&&valid(a)&&valid(b)&&b>=a;
@@ -1672,15 +1808,17 @@ function editItem(source,place,fresh){
       const impact=$('moveImpact'),changed=rangeValid&&(a!==source.a||b!==source.b);
       impact.hidden=!changed;
       if(changed){
-        const item={a,b,p:source.p},preview=nodeChanges(source,item);
+        const item={id:source.id,a,b,p:source.p},preview=moveImpact(source,item);
         impact.innerHTML=preview.summary.map(text=>'<span>'+text+'</span>').join('');
-        $('linkedItems').innerHTML=connected.map(n=>previewNode(n,item,preview.changes)).join('');
-      }else $('linkedItems').innerHTML=connected.map(n=>listRow(n,true)).join('');
+        $('linkedItems').innerHTML=connected.map(n=>previewChange(n,item,preview.changes)).join('');
+      }else $('linkedItems').innerHTML=related();
     }
     if(rangeValid){
       const n=late({a,b,status:$('progress').value});
       info.textContent='共 '+(b-a+1)+' 天'+(n?' · 逾期 '+n+' 天':'');
-    }else if(isLinked&&valid(a)&&(a<parent.a||a>parent.b))info.textContent='日期在任务范围外，将用虚线保留关联。';
+      if(parent&&outside({a,b},parent))info.insertAdjacentHTML('beforeend',' · <span class="outside">工期外</span>');
+      if(switchLinked&&!parent)info.textContent+=' · 请选择主任务';
+    }else if(!isPeriod&&parent&&valid(a)&&(a<parent.a||a>parent.b))info.textContent='日期在任务范围外，将用虚线保留关联。';
     pop.querySelector('.error').textContent='';position(pop,anchor);
   }
   function save(requireTitle,duplicate=false){
@@ -1695,11 +1833,19 @@ function editItem(source,place,fresh){
     const p=$('owner').value;
     const item={...source,p,a,title,status:$('progress').value};
     if($('note').value!==initialNote)item.note=$('note').value;
+    const owner=find($('association').value);
+    if(switchLinked&&isPeriod&&!owner)return alertField('请选择所属主任务。',$('association'));
+    if(owner){
+      if(owner.p!==p||!task(owner)||owner.id===source.id||(isPeriod&&(owner.parent||hasSubs)))
+        return alertField('请选择同一项目内的有效任务。',$('association'));
+      item.parent=owner.id;
+      if(!source.parent||$('follow').checked!==(source.follow!==false))item.follow=$('follow').checked;
+    }else{delete item.parent;delete item.follow}
     let items=model.items;
     if(isPeriod){
       item.b=b;
       if(connected.length&&(source.a!==a||source.b!==b||source.p!==p)){
-        const {changes,invalid}=nodeChanges(source,item);
+        const {changes,invalid}=moveImpact(source,item);
         if(invalid)return alertField('移动后「'+invalid.title+'」的日期超出可用范围。',$('from'));
         if(changes.size)items=items.map(n=>changes.get(n.id)||n);
       }
@@ -1707,10 +1853,6 @@ function editItem(source,place,fresh){
       if(duplicate)return commitDuplicate(item,items);
     }else{
       if(fresh)delete item.b;
-      if($('association').value){
-        item.parent=$('association').value;
-        if(!source.parent||$('follow').checked!==(source.follow!==false))item.follow=$('follow').checked;
-      }else{delete item.parent;delete item.follow}
       if($('critical').checked)item.critical=true;else if(source.critical)delete item.critical;
     }
     if(!fresh&&JSON.stringify(item)===JSON.stringify(source))return true;
@@ -1738,15 +1880,18 @@ function editItem(source,place,fresh){
   paint();$('title').focus({preventScroll:true});if(!fresh)$('title').select();
 }
 function confirmRemove(o){
-  const n=children.get(o.id)?.length||0;
-  const line=n?'关联的 '+n+' 个节点可以保留为独立节点，日期和备注不变。':'删除后可以用 Ctrl + Z 撤销。';
-  const footer=(n?action('keep','只删任务，保留节点','mini'):'')+action('cancel','取消')+action('remove',n?'全部删除':'确认删除','danger');
+  const all=dependents(o.id),n=all.length,subs=all.filter(task).length;
+  const line=subs?'包含 '+subs+' 项子任务和 '+(n-subs)+' 个节点。只删主任务时，子任务和直属节点转为独立安排，子任务下的节点保留原关联。':
+    n?'关联的 '+n+' 个节点可以保留为独立节点，日期和备注不变。':'删除后可以用 Ctrl + Z 撤销。';
+  const footer=(n?action('keep',subs?'只删主任务':'只删任务，保留节点','mini'):'')+action('cancel','取消')+action('remove',n?'全部删除':'确认删除','danger');
   showRemoval(o.title,line,footer,k=>{
     if(k!=='remove'&&k!=='keep')return;
-    const items=model.items.filter(t=>t.id!==o.id&&(k==='keep'||t.parent!==o.id));
+    const removed=new Set([o.id]);
+    if(k==='remove')for(const t of all)removed.add(t.id);
+    const items=model.items.filter(t=>!removed.has(t.id));
     if(k==='keep')for(const [i,t] of items.entries())if(t.parent===o.id){
-      const {parent,follow,...node}=t;
-      items[i]=node;
+      const {parent,follow,...detached}=t;
+      items[i]=detached;
     }
     closeCard();commit({...model,items},null,{target:o.id});
   });
@@ -1889,7 +2034,7 @@ function editProject(p,a){
 
 const shareWidth=1008,shareHeight=664,shareLimit=120;
 const shareFont=(size,weight)=>weight+' '+size+'px "Segoe UI","Noto Sans SC","Microsoft YaHei","PingFang SC",sans-serif';
-const shareIndent=col=>32+col.tracks*15;
+const shareIndent=col=>32+col.tracks*branchGap;
 const shareRight=o=>o.status==='已完成'?31:10;
 
 // 先确定导出范围，再编号和建立关联。排版只接收勾选范围内的名称，不读备注或全局任务表。
@@ -1904,13 +2049,18 @@ function shareSheets(projects,items,from,to){
   const starts=items.map(o=>o.a).sort((a,b)=>a-b);
   const byProject=new Map(projects.map((p,i)=>[p.id,columns[i]]));
   let nodes=0;
-  for(const {id,a,b,title,status} of items)if(b!=null)
-    owners.set(id,{a,b,title,status,code:'T'+pad(owners.size+1),nodeCount:0,nodePages:new Set()});
+  for(const {id,a,b,title,status,parent} of items)if(b!=null)
+    owners.set(id,{a,b,title,status,child:!!parent,code:'T'+pad(owners.size+1),nodeCount:0,nodePages:new Set()});
   for(const {id,p,a,title,status,parent,follow,critical} of items){
     const {days,tasks}=byProject.get(p),owner=owners.get(parent);
     const o=owners.get(id)||{a,title,status,owner,follow,critical,code:'N'+pad(++nodes)};
-    if(owner)owner.nodeCount++;
-    if(task(o))tasks.push(o);
+    if(task(o)){
+      if(owner){
+        o.owner=owner;o.follow=follow;
+        owner.childPages??=new Set();
+      }
+      tasks.push(o);
+    }else if(owner)owner.nodeCount++;
     if(!days.has(o.a))days.set(o.a,[]);
     days.get(o.a).push(o);
   }
@@ -1925,8 +2075,9 @@ function shareSheets(projects,items,from,to){
       for(const cell of col.labels)for(const {o,remote} of cell){
         ctx.font=shareFont(16,task(o)?600:400);
         const continued=o.a<first,repeat=continued&&first>from||o.b>last&&last<to;
-        const key=repeat||remote?(o.owner||o).code+'  ':'';
-        const ref=remote?(task(o)?'   节点见第 120 页':'   固定 · 任务见第 120 页'):'';
+        const key=repeat||remote||o.childPages?o.code+'  ':'';
+        const ref=task(o)&&o.owner?'   主任务 '+o.owner.code+(remote?'  见第 120 页':''):
+          remote?(task(o)?'   节点见第 120 页':'   固定 · 任务见第 120 页'):'';
         const label=key+(continued?'续 · ':'')+o.title+ref;
         const w=ctx.measureText(label).width;
         widest=Math.max(widest,shareIndent(col)+shareRight(o)+(twoLines?w/2+9:w));
@@ -1939,9 +2090,11 @@ function shareSheets(projects,items,from,to){
       append({rows:rows.map(({d,lines})=>({d,lines})),cols:group,twoLines});
       for(const col of group){
         col.project.printed=true;
-        for(const cell of col.labels)for(const {o,linked} of cell){
-          if(task(o)){o.first??=pages.length;o.last=pages.length}
-          else if(o.owner&&!linked)o.owner.nodePages.add(pages.length);
+        for(const cell of col.labels)for(const {o,linked,root} of cell){
+          if(task(o)){
+            o.first??=pages.length;o.last=pages.length;
+            if(o.owner&&root==null)o.owner.childPages.add(pages.length);
+          }else if(o.owner&&!linked)o.owner.nodePages.add(pages.length);
         }
       }
     }
@@ -2002,25 +2155,37 @@ function shareGroups(cols){
 // 与主图一样，任务与关联节点共用轨道。重叠工期过多时拆列，给文字留足宽度。
 function shareColumns(project,labels){
   const entries=labels.flat(),groups=new Map();
-  for(const o of entries)if(task(o))groups.set(o,{a:o.a,b:o.b,nodes:0});
+  for(const o of entries)if(task(o))groups.set(o,{o,a:o.a,b:o.b,nodes:[],branches:[]});
   for(const o of entries){
     const group=groups.get(o.owner);
-    if(group){group.nodes++;group.a=Math.min(group.a,o.a);group.b=Math.max(group.b,o.a)}
+    if(!group)continue;
+    if(task(o))group.branches.push(groups.get(o));
+    else{group.nodes.push(o);group.a=Math.min(group.a,o.a);group.b=Math.max(group.b,o.a)}
+  }
+  // 同页的主任务和分支连续排布。子任务只与自己的节点共用轨道。
+  const roots=[...groups.values()].filter(g=>!groups.has(g.o.owner));
+  for(const g of roots)for(const c of g.branches){
+    g.a=Math.min(g.a,c.a);g.b=Math.max(g.b,c.b);
   }
   const ends=[];
-  for(const g of [...groups.values()].sort((a,b)=>a.a-b.a)){
-    const i=ends.findIndex(end=>end<g.a);
-    g.slot=i<0?ends.length:i;ends[g.slot]=g.b;
+  for(const g of roots.sort((a,b)=>a.a-b.a)){
+    const levels=placeBranches(g.branches,g.nodes);
+    let i=0;
+    for(let k=0;k<=levels;k++)if(ends[i+k]>=g.a){i+=k+1;k=-1}
+    g.slot=i;
+    for(let k=0;k<=levels;k++)ends[i+k]=g.b;
+    for(const branch of g.branches)branch.slot=i+branch.depth;
   }
   const count=Math.max(1,Math.ceil(ends.length/5));
   const cols=Array.from({length:count},(_,i)=>({
     project,part:count>1?(i+1)+'/'+count:'',tracks:clamp(ends.length-i*5,0,5),labels:labels.map(()=>[])
   }));
   labels.forEach((row,i)=>row.forEach(o=>{
-    const group=groups.get(o.owner||o),slot=group?.slot??0;
-    // 同一天也可能拆成多页。所属任务和节点不在同一组时给页码留宽度。
-    const remote=task(o)?group.nodes<o.nodeCount:!!o.owner&&!group;
-    cols[Math.floor(slot/5)].labels[i].push({o,slot:slot%5,linked:!!group,remote});
+    const group=groups.get(task(o)?o:o.owner),slot=group?.slot??0,part=Math.floor(slot/5);
+    const parent=task(o)&&groups.get(o.owner);
+    const root=parent&&Math.floor(parent.slot/5)===part?parent.slot%5:null;
+    const remote=task(o)?group.nodes.length<o.nodeCount||o.owner&&root==null:!!o.owner&&!group;
+    cols[part].labels[i].push({o,slot:slot%5,linked:!!group,remote,root});
   }));
   return cols;
 }
@@ -2078,7 +2243,12 @@ function formatSheets(ctx,pages,append){
         let ref='',key='';
         if(task(o)){
           if(o.nodePages.size)ref='   节点见第 '+[...o.nodePages].join('、')+' 页';
-          if(ref||o.first!==o.last)key=o.code+'  ';
+          if(o.childPages?.size)ref+='   子任务见第 '+[...o.childPages].join('、')+' 页';
+          if(o.owner){
+            ref+='   '+(o.follow===false?'固定 · ':'')+(outside(o,o.owner)?'工期外 · ':'')+'主任务 '+o.owner.code;
+            if(entry.root==null)ref+='  见第 '+o.owner.first+' 页';
+          }
+          if(o.childPages||o.nodePages.size||o.first!==o.last)key=o.code+'  ';
         }else if(o.owner&&!linked){
           ref='   '+(o.follow===false?'固定 · ':'')+o.owner.code+'  任务见第 '+o.owner.first+' 页';
         }
@@ -2124,9 +2294,11 @@ function drawSheet(canvas,pages,index,filter){
   function bar(x,y,h,color){
     ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x-3,y,6,h,3);ctx.fill();
   }
-  function dot(x,y,ring,diamond){
+  // 子任务直接将关联节点的空心圆从起始日延长到结束日。
+  function dot(x,y,ring,diamond,end=y){
     ctx.save();ctx.translate(x,y);ctx.beginPath();
     if(diamond){ctx.rotate(Math.PI/4);ctx.roundRect(-4.5,-4.5,9,9,1)}
+    else if(end>y)ctx.roundRect(-5,-5,10,end-y+10,5);
     else ctx.arc(0,0,5,0,Math.PI*2);
     ctx.lineWidth=3;ctx.strokeStyle='white';ctx.stroke();
     ctx.fillStyle=ring?'white':orange;ctx.fill();
@@ -2160,6 +2332,10 @@ function drawSheet(canvas,pages,index,filter){
   text('项目排期',L,42,27,ink,650);
   rect(162,30,1,24,'#b6c8bf');
   text(iso(a)+(a===b?'':'  —  '+iso(b)),183,43,21,green,600);
+  if(cols.some(c=>c.labels.some(cell=>cell.some(e=>e.o.child)))){
+    dot(658,39,true,false,47);
+    text('子任务',672,43,14,muted);
+  }
   bar(763,35,16,green);
   text('持续任务',777,43,14,muted);
   dot(866,43);text('独立节点',880,43,14,muted);
@@ -2183,27 +2359,43 @@ function drawSheet(canvas,pages,index,filter){
     rect(x,76,1,bottom-76,edge);
     heading.forEach((line,i)=>text(line,x+15,99+(i-(heading.length-1)/2)*20,18,green,600));
     if(part)text(part,x+width-43,99,13,muted);
-    const track=slot=>x+17+slot*15;
+    const track=slot=>x+17+slot*branchGap;
     const centers=labels.map((entries,i)=>{
       const band=bands[i],gap=Math.min(entries.some(e=>e.lines.length>1)?48:34,(band.end-band.top)/entries.length);
       return entries.map((_,k)=>band.mid+(k-(entries.length-1)/2)*gap);
     });
-    // 先画完整工期与固定节点的虚线，再覆盖节点，避免线穿过圆心。
+    // 先画主线与虚线，再叠上空心长圆。跨页的长圆在页边截断。
+    const rings=[];
     labels.forEach((entries,i)=>entries.forEach(({o,slot},k)=>{
       if(!task(o))return;
-      const x0=track(slot),y0=bands[i].top+(o.a<a?0:4),y1=bands[Math.min(b,o.b)-a].end-(o.b>b?0:4);
-      bar(x0,y0,y1-y0,o.status==='已完成'?'#92aca2':'#347566');
+      const x0=track(slot),last=bands[Math.min(b,o.b)-a];
+      let y0=bands[i].top+(o.a<a?0:4),y1=last.end-(o.b>b?0:4);
+      if(o.child){
+        y0=o.a<a?top-8:centers[i][k];
+        y1=o.b>b?bottom+8:o.b===o.a?y0:last.mid;
+        rings.push({x0,y0,y1});
+      }else bar(x0,y0,y1-y0,o.status==='已完成'?'#92aca2':'#347566');
+      let low=y0,high=y1;
       labels.forEach((nodes,n)=>nodes.forEach(({o:node},m)=>{
-        if(node.owner!==o||node.a>=o.a&&node.a<=o.b)return;
-        ctx.strokeStyle='#789488';ctx.setLineDash([4,3]);ctx.lineWidth=1.5;
-        ctx.beginPath();ctx.moveTo(x0,node.a<o.a?y0:y1);ctx.lineTo(x0,centers[n][m]);ctx.stroke();ctx.setLineDash([]);
+        if(node.owner!==o)return;
+        low=Math.min(low,task(node)?bands[n].top+4:centers[n][m]);
+        high=Math.max(high,task(node)?bands[Math.min(b,node.b)-a].end-4:centers[n][m]);
       }));
+      if(low<y0||high>y1){
+        ctx.strokeStyle='#789488';ctx.setLineDash([4,3]);ctx.lineWidth=1.5;ctx.beginPath();
+        ctx.moveTo(x0,low);ctx.lineTo(x0,y0);ctx.moveTo(x0,y1);ctx.lineTo(x0,high);ctx.stroke();ctx.setLineDash([]);
+      }
     }));
+    ctx.save();ctx.beginPath();ctx.rect(x,top,width,bottom-top);ctx.clip();
+    for(const {x0,y0,y1} of rings)dot(x0,y0,true,false,y1);
+    ctx.restore();
     labels.forEach((entries,i)=>entries.forEach(({o,slot,linked,lines},k)=>{
-      const cy=centers[i][k],cx=linked?track(slot):tx-15,done=o.status==='已完成';
-      if(linked)rect(cx,cy-.5,tx-cx-6,1,'#93afa4');
-      if(task(o))rect(cx-3,cy-2,6,4,green);
-      else dot(cx,cy,!!o.owner,o.critical);
+      const cy=centers[i][k],done=o.status==='已完成';
+      const cx=linked?track(slot):tx-15;
+      const edgeX=cx+(o.child?6:0);
+      if(linked)rect(edgeX,cy-.5,tx-edgeX-6,1,'#93afa4');
+      if(!task(o))dot(cx,cy,!!o.owner,o.critical);
+      else if(!o.child)rect(cx-3,cy-2,6,4,green);
       lines.forEach((line,n)=>text(line,tx,cy+(n-(lines.length-1)/2)*19,16,done?muted:o.owner?'#3b5d52':ink,task(o)?600:400));
       if(done)text('✓',x+width-23,cy,15,green,600);
     }));
@@ -2419,7 +2611,7 @@ function parsePlanData(raw){
     if(!valid(a))throw Error(label+(task(o)?'的开始日期无效。':'的日期无效。'));
     if(task(o)&&!valid(b))throw Error(label+'的结束日期无效。');
     if(task(o)&&b<a)throw Error(label+'的结束日期早于开始日期。');
-    if(parent!==undefined&&(task(o)||typeof parent!=='string'||!parent))throw Error(label+'的所属任务无效。');
+    if(parent!==undefined&&(typeof parent!=='string'||!parent))throw Error(label+'的所属任务无效。');
     if(follow!==undefined&&(!parent||typeof follow!=='boolean'))throw Error(label+'的跟随设置无效。');
     if(critical!==undefined&&(task(o)||typeof critical!=='boolean'))throw Error(label+'的关键节点设置无效。');
     byId.set(id,o);
@@ -2429,6 +2621,8 @@ function parsePlanData(raw){
     const owner=byId.get(o.parent);
     if(!owner||!task(owner))throw Error(ids.get(o.id)+'找不到关联的持续任务。');
     if(owner.p!==o.p)throw Error(ids.get(o.id)+'关联了其他项目的任务（'+ids.get(owner.id)+'）。');
+    if(owner===o)throw Error(ids.get(o.id)+'不能关联自身。');
+    if(task(o)&&owner.parent)throw Error(ids.get(o.id)+'只能关联主任务，不支持循环关联或多层子任务。');
   }
   // 只有排期全部通过校验后，才允许用户单独重置视图。
   let viewError='';
@@ -2466,8 +2660,9 @@ function importPreview(preview,{projects,items}){
   const summary=projects.length+' 个项目 · '+tasks+' 项任务 · '+(items.length-tasks)+' 个节点';
   const range=items.length?iso(first)+' 至 '+iso(last):'暂无安排';
   const entry=o=>{
-    const kind=task(o)?'持续任务':o.critical?'关键节点':o.parent?'关联节点':'独立节点';
-    const owner=o.parent?'<div>所属任务　'+esc(byId.get(o.parent).title)+' · '+(o.follow===false?'日期固定':'跟随任务移动')+'</div>':'';
+    const kind=o.critical?'关键节点':kindOf(o);
+    const parent=byId.get(o.parent);
+    const owner=parent?'<div>所属任务　'+esc(parent.title)+' · '+(o.follow===false?'日期固定':'跟随任务移动')+(outside(o,parent)?' · 工期外':'')+'</div>':'';
     return '<article><div class="meta">'+esc(o.title)+'</div>'+kind+' · '+esc(o.status)+' · '+iso(o.a)+(task(o)?' – '+iso(o.b):'')+
       owner+(o.note?'<div class="memo">'+esc(o.note)+'</div>':'')+'</article>';
   };
@@ -2711,10 +2906,11 @@ function help(){
   showCard(head('操作说明','关于日溪')+'<div class="helptext">'+
     '<p><b>新建与编辑</b>　单击空白处添加节点，上下拖动创建持续任务。单击条目或按回车编辑，点击卡片外部提交，Esc 取消。用键盘提交或取消后，焦点回到原条目或项目标题。Ctrl + Z 撤销，Ctrl + Shift + Z 重做。</p>'+
     '<p><b>搜索与筛选</b>　按 Ctrl + K 搜索名称和备注。用上下键选择，Home 和 End 跳到首条和末条，回车定位。连续查找后可点「返回查找前」恢复最初视图，点旁边的 × 留在当前位置。点击筛选条件旁的 × 清除筛选。</p>'+
-    '<p><b>复制任务</b>　Ctrl + D 复制最近用鼠标指向或用键盘聚焦的任务。在卡片中点「复制」可带上刚填的内容和全部关联节点，原任务保持不变。</p>'+
+    '<p><b>复制任务</b>　Ctrl + D 复制最近用鼠标指向或用键盘聚焦的任务。在卡片中点「复制」可带上刚填的内容、子任务及全部关联节点，原任务保持不变。</p>'+
     '<p><b>密集排期</b>　名称旁的「+数字」表示此处还有其他安排。单击可逐项查看、编辑或放大这一段。任务线与节点仍按原日期显示。</p>'+
     '<p><b>关联节点</b>　在任务线上按住 Shift 单击，或悬停点「＋」，可在当天添加关联节点。也可以打开任务，选择「添加节点」。关闭「跟随任务移动」可固定日期。超出任务范围时，细虚线会保留关联。单击数字可逐项编辑。</p>'+
-    '<p><b>调整日期</b>　拖动任务名或粗线整体平移，跟随节点一起移动。拖动线的两端改变工期，节点日期不变。卡片中可核对节点的新旧日期，拖动时看影响数量，按 Esc 取消。拖动圆点单独改期。菱形表示关键节点。未完成的持续任务从到期次日开始显示逾期天数。</p>'+
+    '<p><b>子任务</b>　按住 Shift 单击主线或点「＋」，切换到「子任务」再填结束日。子任务沿主线显示为拉长的橙红色空心圆，重叠时向右错开。已有任务可在「所属主任务」中选择同一项目的主任务，或选「无，独立任务」解除关联。只支持一层，子任务可以有自己的节点。</p>'+
+    '<p><b>调整日期</b>　拖动任务名、任务线或子任务的空心长圆，勾选跟随的子任务和节点一起移动。拖动一端只改本任务工期，超出范围会提示「工期外」。在卡片中核对新旧日期，按 Esc 取消。拖动圆点单独改期。菱形表示关键节点。未完成的持续任务从到期次日开始显示逾期天数。</p>'+
     '<p><b>跨屏改期</b>　拖动已有安排到时间轴上沿或下沿并停留，日期会自动滚动。移回中间停止滚动，松手提交，按 Esc 取消。</p>'+
     '<p><b>项目</b>　鼠标悬停在标题或列内即可聚焦，移出项目区恢复总览。左右拖动项目名排序，按 Esc 取消。也可选中标题后按 Alt + ← / → 调整顺序。双击名称或点铅笔改名，通过“⋯”管理项目。</p>'+
     '<p><b>对照项目</b>　点「＋ 项目」右侧的分栏图标，勾选要对照的项目。也可以在「⋯」中折叠、隐藏或单独查看。点击窄列展开，点击底部「恢复全部项目」还原。</p>'+
@@ -2735,7 +2931,7 @@ function about(){
           <circle cx="5" cy="35" r="3.5" fill="var(--orange)"/>
           <circle cx="31" cy="28" r="3" fill="white" stroke="var(--orange)" stroke-width="2"/>
         </svg>
-        <div><h2>Dayrill · 日溪 <small>v1.13</small></h2>
+        <div><h2>Dayrill · 日溪 <small>v1.14</small></h2>
           <span>Copyright © 2026 <a href="https://github.com/CaoJH0" target="_blank" rel="noopener noreferrer" aria-label="作者 CaoJH0">CaoJH0</a></span>
         </div>
       </div>
@@ -2928,12 +3124,12 @@ function openSearch(origin=$('search')){
       esc(text.slice(end,end+32))+(text.length>end+32?'…':'');
   }
   function row(i){
-    const {o,titleAt,noteAt,top}=hits[i],kind=!o.p?'项目':task(o)?'任务':o.parent?'关联节点':'独立节点';
+    const {o,titleAt,noteAt,top}=hits[i],kind=!o.p?'项目':subtask(o)?'子任务':task(o)?'任务':kindOf(o);
     const dates=o.p?iso(o.a)+(task(o)&&o.b!==o.a?' – '+iso(o.b):''):'';
     return '<div role="option" id="result'+i+'" data-index="'+i+'" aria-selected="false" style="top:'+top+'px;height:'+(bottom(i)-top)+'px"'+
       ' aria-posinset="'+(i+1)+'" aria-setsize="'+hits.length+'">'+
       '<div class="line"><span class="clip">'+snippet(o.name??o.title,titleAt)+'</span><span class="pill">'+kind+'</span></div>'+
-      (o.p?'<div class="minor clip">'+dates+' · '+esc(names.get(o.p))+'</div>':'')+
+      (o.p?'<div class="minor clip">'+dates+' · '+esc(names.get(o.p))+(subtask(o)?' · '+esc(find(o.parent).title):'')+'</div>':'')+
       (noteAt>=0?'<div class="minor clip">备注　'+snippet(o.note,noteAt)+'</div>':'')+'</div>';
   }
   const bottom=i=>hits[i+1]?.top??total;
@@ -3202,14 +3398,15 @@ function pick(e){
 function transformItem(source,delta,edge){
   const o={...source};
   let min=edge==='b'?o.a-o.b:minDay-o.a, max=edge==='a'?o.b-o.a:maxDay-(o.b??o.a);
-  if(!edge)for(const node of children.get(o.id)||[]){
-    if(node.follow===false)continue;
-    min=Math.max(min,minDay-node.a);max=Math.min(max,maxDay-node.a);
+  if(!edge)for(const child of dependents(o.id)){
+    if(child.follow===false||child.parent!==o.id&&find(child.parent).follow===false)continue;
+    min=Math.max(min,minDay-child.a);max=Math.min(max,maxDay-(child.b??child.a));
   }
   const amount=clamp(delta,min,max);
   if(edge!=='b')o.a+=amount;
   if(edge!=='a'&&task(o))o.b+=amount;
-  const {changes,summary}=nodeChanges(source,o);
+  const {changes,summary}=moveImpact(source,o);
+  if(subtask(o)&&outside(o,find(o.parent)))summary.unshift('工期外');
   changes.set(o.id,o);
   return {changes,o,summary,amount,up:amount-min,down:max-amount};
 }
