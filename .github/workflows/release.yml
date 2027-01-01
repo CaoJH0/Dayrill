@@ -1,0 +1,54 @@
+name: 上传 Dayrill.html
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 已有 Release 的标签，例如 v1.15
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - name: 提取发布版本的空白模板
+        shell: bash
+        run: |
+          ref="$GITHUB_SHA"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            ref="refs/tags/$TAG"
+          fi
+          gh api --method GET "repos/$GH_REPO/contents/index.html" \
+            -f ref="$ref" -H 'Accept: application/vnd.github.raw+json' > Dayrill.html
+          node <<'NODE'
+          const html = require('node:fs').readFileSync('Dayrill.html', 'utf8');
+          const data = html.match(/<script id="plan-data" type="application\/json">(.*?)<\/script>/);
+          if (!data) throw Error('缺少日溪排期数据');
+          const { format, plan } = JSON.parse(data[1]);
+          if (format !== 'VerticalGantt/1' || plan.projects.length !== 5 || plan.items.length !== 0) {
+            throw Error('发布附件应为五个项目、零条安排的空白模板');
+          }
+          NODE
+          sha256sum Dayrill.html
+
+      - name: 上传缺少的附件并核对内容
+        shell: bash
+        run: |
+          existing=$(gh release view --json assets \
+            --jq '.assets[] | select(.name == "Dayrill.html") | .name' -- "$TAG")
+          if [[ -z "$existing" ]]; then
+            gh release upload -- "$TAG" Dayrill.html
+          fi
+          gh release download --pattern Dayrill.html --dir published -- "$TAG"
+          cmp Dayrill.html published/Dayrill.html

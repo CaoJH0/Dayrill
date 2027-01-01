@@ -8,6 +8,11 @@
 !/CHANGELOG.md
 !/CONTRIBUTING.md
 !/index.html
+!/.github/
+/.github/*
+!/.github/workflows/
+/.github/workflows/*
+!/.github/workflows/release.yml
 !/docs/
 /docs/*
 !/docs/mark.svg

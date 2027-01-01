@@ -14,6 +14,7 @@
 | [LICENSE](./LICENSE) | 日溪程序和文档采用的 CC BY-NC 4.0 许可全文。署名、来源和使用说明见[版权与许可](./README.md#版权与许可) |
 | [TODO.md](./TODO.md) | 当前迭代可逐项验收的工作和进度。开始迭代时从规划中拆出任务，验证通过后勾选 |
 | [CHANGELOG.md](./CHANGELOG.md) | 面向使用者的变化、升级注意事项和下载入口。开发期间记在「未发布」，打标签前归入对应版本并补齐日期和链接 |
+| [release.yml](./.github/workflows/release.yml) | 发布 GitHub Release 时，将对应提交的 `index.html` 作为 `Dayrill.html` 上传并下载核对 |
 | CONTRIBUTING.md | 项目结构、维护约定、测试和发布流程。开发方式变化时更新本页 |
 | [docs/guide.md](./docs/guide.md) | 当前正式版的详细操作、备份、升级和排错。功能变化时随版本更新 |
 | [docs/roadmap.md](./docs/roadmap.md) | 后续版本要解决的问题、优先级、取舍和验收目标。调整范围或顺序时更新 |
@@ -93,8 +94,11 @@ node tests/v1.6-perf.cjs
 ### 3. 打标签并发布
 
 - [ ] 确认本地和远端没有同名标签。在上一步核对的提交上创建附注标签，只推送该标签，确认远端标签指向同一提交。
-- [ ] 从标签原样提取 `index.html`，按约定命名，记录字节数和 SHA-256。用 Chrome 和 Edge 离线打开副本，核对空白状态、新建、另存和重开。
-- [ ] 在 GitHub Release 中选择已推送的标签，上传 `Dayrill.html`，写明主要变化、下载与升级方式、版权与许可、附件大小和 SHA-256。核对附件后再发布为最新正式版。
+- [ ] 记录标签中 `index.html` 的字节数和 SHA-256。用 Chrome 和 Edge 离线打开副本，核对空白状态、新建、另存和重开。
+- [ ] 在 GitHub Release 中选择已推送的标签，写明主要变化、下载与升级方式、版权与许可、附件大小和 SHA-256，发布为最新正式版。无需手动上传附件。
+- [ ] 在 Actions 中确认「上传 Dayrill.html」成功。发布正式版或预发布版都会触发[工作流](./.github/workflows/release.yml)，只推送标签或保存草稿不会触发。上传完成后，新版本的下载链接才可用。
+
+如需补传或复核，进入 **Actions → 上传 Dayrill.html → Run workflow**，选择 `main`，输入已有 Release 的标签。工作流从该标签读取 `index.html`。如果已有同名附件，只下载比对，内容不一致时会报错并保留原件。
 
 ### 4. 下载复核
 
