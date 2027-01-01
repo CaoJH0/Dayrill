@@ -27,6 +27,7 @@
 
 - 页面结构、样式和程序都在 `index.html` 中，保持离线可用。演示数据和开发依赖单独存放。
 - 公开模板的 `plan-data` 是单行 JSON，数据格式为 `VerticalGantt/1`。文件读取、自动保存和测试依赖这个独立数据块。修改格式前先验证旧文件升级及副本重开。
+- v1.15 起，`plan.arrows` 是可选数组。每条记录含唯一的 `id`、来源任务 `from`、固定日期 `day` 和目标安排 `to`。起点和任务日期使用相同的日序号。两端必须分属不同项目，工期外的起点仍有效。任务归属继续使用同项目内的 `parent`。
 - [`.gitignore`](./.gitignore) 默认忽略未列出的文件。新增公开文档、图片或测试时，逐项列出允许跟踪的路径。个人排期、备份、`.local/` 和 `dist/` 下的演示及发布文件留在本机。
 - 提交前用 `git status --short --untracked-files=all` 和 `git diff --check` 检查范围与格式。单独检查新增文件。文档改动要核对相对链接、标题锚点、截图和下载入口。
 
@@ -49,6 +50,7 @@ node tests/v1.4-export.cjs
 node tests/v1.6-search.cjs
 node tests/v1.6.cjs
 node tests/v1.14.cjs
+node tests/v1.15.cjs
 ```
 
 命令末尾加 `chrome` 或 `msedge` 可只测一个浏览器，例如 `node tests/v1.4-import.cjs chrome`。测试使用虚构数据，在离线浏览器中运行。自动写入测试模拟文件选择器，真实授权、关闭重开和外部冲突还需按[验收清单](./docs/acceptance.md)检查。
