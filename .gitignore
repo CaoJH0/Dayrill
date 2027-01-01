@@ -7,6 +7,7 @@
 !/TODO.md
 !/CHANGELOG.md
 !/CONTRIBUTING.md
+!/AGENTS.md
 !/index.html
 !/.github/
 /.github/*
@@ -19,7 +20,6 @@
 !/docs/preview.png
 !/docs/reschedule.gif
 !/docs/guide.md
-!/docs/acceptance.md
 !/docs/roadmap.md
 !/tests/
 /tests/*
