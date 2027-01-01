@@ -1,28 +1,32 @@
 # Dayrill · 日溪
 
-**[在线体验](https://caojh0.github.io/Dayrill/)** · **[下载空白版 HTML（v1.11）](https://github.com/CaoJH0/Dayrill/releases/download/v1.11/Dayrill-v1.11.html)** · [使用指南](./docs/guide.md) · [更新记录](./CHANGELOG.md)
+**[在线体验](https://caojh0.github.io/Dayrill/)** · **[下载空白版 HTML（v1.15）](https://github.com/CaoJH0/Dayrill/releases/download/v1.15/Dayrill-v1.15.html)** · [使用指南](./docs/guide.md) · [更新记录](./CHANGELOG.md)
 
 一份可以离线编辑的纵向甘特图。每个项目占一列，日期从上往下排，同一天的安排横向对齐。程序和排期保存在同一个 HTML 文件里。
 
 *A minimalist, offline-first vertical Gantt chart in a single HTML file.*
 
-![虚构的周末市集排期，展示场地筹备、视觉设计、摊位招募、现场活动和宣传推广五个项目](./docs/preview.png)
+![春季艺术节排期，舞台搭建从 3 月 5 日分别指向灯光调试和首次试灯，灯光调试再指向带妆彩排](./docs/preview.png)
 
 预览图使用虚构数据。空白版有五个空项目，默认显示从当月开始的三个月。
 
 ## 下载与离线使用
 
-1. 在 [GitHub Releases](https://github.com/CaoJH0/Dayrill/releases/latest) 下载附件中的 HTML 文件，用桌面版 Chrome 或 Edge 打开。无需安装或注册。
-2. 双击项目名改名。单击列内空白处添加节点，向下拖动创建持续任务。
-3. 点击右上角的**关联原文件**，选择刚打开的 HTML 并允许写入。修改后确认显示**已保存**再关闭。
+1. 从 [v1.15 发布页](https://github.com/CaoJH0/Dayrill/releases/tag/v1.15) 下载 `Dayrill-v1.15.html`，用桌面版 Chrome 或 Edge 打开。无需安装或注册。
+2. 首次打开时选择「自动保存到原文件」「另存为新文件」或「只读」。要保留空白模板，选「另存为新文件」并使用全新文件名。下次直接打开新文件。
+3. 双击项目名改名。单击列内空白处添加节点，向下拖动创建持续任务。自动保存时，等右上角显示「已保存」再关闭。
 
-**在线体验时，修改只留在当前页面。** 刷新或关闭前请点击**另存副本**，下载可继续编辑的 HTML。使用本地文件时，也可以用这个按钮备份。
+**已有排期**　先打开新版空白 HTML，点「导入」选择旧文件。核对排期和保存位置后点「导入到当前文件」，旧文件保持不变。[查看升级步骤](./docs/guide.md#升级旧排期)
+
+**在线体验或手动保存**　刷新或关闭前请点「下载副本」，保留可继续编辑的 HTML。这个按钮也能用于备份。
 
 ## 常用操作
 
 | 想做什么 | 从这里开始 |
 | --- | --- |
 | 对照项目、调整工期、固定节点日期 | [在图上操作](./docs/guide.md#在图上操作) |
+| 在任务线上添加多日安排 | [创建子任务](./docs/guide.md#子任务) |
+| 从指定日期指向另一项目的任务或节点 | [跨项目箭头](./docs/guide.md#跨项目箭头) |
 | 查找任务、筛选未来七天的安排 | [搜索与筛选](./docs/guide.md#搜索与筛选) |
 | 恢复自动保存或处理文件冲突 | [保存和备份](./docs/guide.md#保存和备份) |
 | 把旧排期带到新版 | [升级旧排期](./docs/guide.md#升级旧排期) |
