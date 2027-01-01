@@ -4,7 +4,7 @@
 
 ## 当前状态
 
-[v1.15 正式版](https://github.com/CaoJH0/Dayrill/releases/tag/v1.15) 已发布，包含 v1.12 至 v1.15 的全部改动。[下载空白 HTML](https://github.com/CaoJH0/Dayrill/releases/download/v1.15/Dayrill-v1.15.html) · [升级旧排期](./docs/guide.md#升级旧排期)
+[v1.15 正式版](https://github.com/CaoJH0/Dayrill/releases/tag/v1.15) 已发布，包含 v1.12 至 v1.15 的全部改动。[下载 Dayrill.html](https://github.com/CaoJH0/Dayrill/releases/download/v1.15/Dayrill.html) · [升级旧排期](./docs/guide.md#升级旧排期)
 
 下一阶段根据实际使用反馈安排。记录问题时请附上操作步骤、预期结果、实际结果和所用版本。示例请使用虚构排期。
 

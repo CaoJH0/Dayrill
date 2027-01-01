@@ -1,13 +1,13 @@
 # 日溪使用指南
 
-[返回首页](../README.md) · [下载 v1.15 空白版](https://github.com/CaoJH0/Dayrill/releases/download/v1.15/Dayrill-v1.15.html) · [更新记录](../CHANGELOG.md)
+[返回首页](../README.md) · [下载最新版 Dayrill.html](https://github.com/CaoJH0/Dayrill/releases/latest/download/Dayrill.html) · [更新记录](../CHANGELOG.md)
 
 [在图上操作](#在图上操作) · [子任务](#子任务) · [跨项目箭头](#跨项目箭头) · [搜索与筛选](#搜索与筛选) · [保存和备份](#保存和备份) · [升级旧排期](#升级旧排期) · [分享图片和 PDF](#分享图片和-pdf) · [查看版本与许可](#查看版本与许可)
 
 ## 第一次使用
 
 - **在线体验**　直接[打开日溪](https://caojh0.github.io/Dayrill/)编辑。刷新或关闭前，请用「下载副本」保留带数据的 HTML。
-- **离线编辑**　把空白版 HTML 放在自己的文档目录，用桌面版 Chrome 或 Edge 打开，按提示[选择保存方式](#保存和备份)。如果下载的是整个仓库，单独复制其中的 `index.html` 即可使用。
+- **离线编辑**　把下载的 `Dayrill.html` 放在自己的文档目录，用桌面版 Chrome 或 Edge 打开，按提示[选择保存方式](#保存和备份)。如果下载的是整个仓库，单独复制其中的 `index.html` 即可使用。
 - **已有旧排期**　先打开新版空白文件，再[导入旧版 HTML](#升级旧排期)，保留旧文件以便核对。
 
 ## 在图上操作

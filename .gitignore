@@ -10,7 +10,9 @@
 !/index.html
 !/docs/
 /docs/*
+!/docs/mark.svg
 !/docs/preview.png
+!/docs/reschedule.gif
 !/docs/guide.md
 !/docs/acceptance.md
 !/docs/roadmap.md

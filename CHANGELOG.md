@@ -8,9 +8,11 @@
 
 ## v1.15　子任务与跨项目箭头
 
-2027-01-01（UTC）发布 · [版本说明](https://github.com/CaoJH0/Dayrill/releases/tag/v1.15) · [下载空白 HTML](https://github.com/CaoJH0/Dayrill/releases/download/v1.15/Dayrill-v1.15.html)
+2027-01-01（UTC）发布 · [版本说明](https://github.com/CaoJH0/Dayrill/releases/tag/v1.15) · [下载 Dayrill.html](https://github.com/CaoJH0/Dayrill/releases/download/v1.15/Dayrill.html)
 
 本次发布汇总 v1.12 至 v1.15 的改动。首次打开可以选择保存位置，同一项目可拆分子任务，不同项目可用箭头标明联系。
+
+从本版起，空白版附件统一命名为 `Dayrill.html`。原有下载链接仍然有效，文件内容相同。
 
 **升级旧排期**　请先保留原件。打开新版空白 HTML，选择保存方式，点「导入」选取旧 HTML。核对保存位置和预览后，点「导入到当前文件」。在线或手动保存时点「导入到本页」，关闭前下载副本。[详细步骤](./docs/guide.md#升级旧排期)
 
