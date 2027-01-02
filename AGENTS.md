@@ -38,7 +38,7 @@ Keep proposals in the [roadmap](docs/roadmap.md). Move confirmed tasks and accep
 
 Cover changed behavior with Playwright scripts named by version and optional topic, e.g. `v1.4-import.cjs`. No coverage threshold is configured. Run the [regression suite](CONTRIBUTING.md#运行测试) and use temporary copies for [manual checks](CONTRIBUTING.md#通用人工检查).
 
-The v1.15 baseline and the single v2.0 Ponytail Review are recorded in [TODO.md](TODO.md#测试与验收). Keep coverage for retained behavior when updating tests. Before release, compare source lines and bytes, repeat the complete offline suites in both browsers, and run [performance checks](CONTRIBUTING.md#大排期性能复测) separately on the same machine with equivalent schedules.
+The v1.15 baseline and the single v2.0 Ponytail Review are recorded in the [v2.0 checklist](https://github.com/CaoJH0/Dayrill/blob/v2.0/TODO.md#测试与验收). Keep coverage for retained behavior when updating tests. Before release, compare source lines and bytes, repeat the complete offline suites in both browsers, and run [performance checks](CONTRIBUTING.md#大排期性能复测) separately on the same machine with equivalent schedules.
 
 ## Commits and Pull Requests
 

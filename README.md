@@ -13,7 +13,7 @@
   <a href="./docs/guide.md">使用指南</a>
 </p>
 
-> 下图和操作说明对应 尚未发布的 **v2.0**。上方下载按钮始终指向最新正式版。已有 v1.x 排期请直接打开原来的 HTML，也可[下载 v1.15 空白版](https://github.com/CaoJH0/Dayrill/releases/download/v1.15/Dayrill.html)。
+> **v2.0 只导入同格式的 v2.x 排期。** 已有 v1.x 排期请直接打开原来的 HTML，也可[下载 v1.15 空白版](https://github.com/CaoJH0/Dayrill/releases/download/v1.15/Dayrill.html)。
 
 ![音乐会排期示例，舞台工程、灯光工程和演出排练并排显示。3 月 9 日首次试灯时，音响还在安装。](./docs/preview.png)
 
@@ -28,7 +28,7 @@
 
 ## 快速开始
 
-1. 用桌面版 Chrome 或 Edge 打开[最新正式版](https://github.com/CaoJH0/Dayrill/releases/latest)的 `Dayrill.html`。要试用 v2.0，可复制仓库中的 [`index.html`](./index.html)，用副本练习。
+1. [下载最新空白版 Dayrill.html](https://github.com/CaoJH0/Dayrill/releases/latest/download/Dayrill.html)，用桌面版 Chrome 或 Edge 打开。
 2. 要保留空白模板，选「另存为新文件」并取一个全新文件名。**不要选已有文件，遇到覆盖提示请取消。** 下次直接打开新文件。
 3. 双击列名给项目改名。单击空白处添加独立节点，跨日拖动创建主任务。按住 `Shift` 单击主任务线添加子任务，结束日留空就只占一天。
 

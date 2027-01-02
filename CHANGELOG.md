@@ -4,6 +4,14 @@
 
 ## 未发布
 
+暂无待发布的改动。
+
+## v2.0　拖动切换单日与多日安排
+
+2027-01-02（UTC）发布 · [版本说明](https://github.com/CaoJH0/Dayrill/releases/tag/v2.0) · [下载 Dayrill.html](https://github.com/CaoJH0/Dayrill/releases/download/v2.0/Dayrill.html)
+
+现在可以直接在时间轴上拉长或缩短安排。子任务可以只占一天，也可以跨越多天。**v1.x 排期请继续用原版 HTML 打开**，v2.0 只导入同格式的 v2.x 排期。
+
 ### 新增
 
 - 拖动圆点的上端或下端，可以把独立节点拉成主任务，把单日子任务拉成多日子任务。缩回一天时保留原来的状态、备注和跨项目箭头。有子任务的主任务仍保留主线。
