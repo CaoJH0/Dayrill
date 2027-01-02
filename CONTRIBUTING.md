@@ -17,7 +17,7 @@
 | [release.yml](./.github/workflows/release.yml) | 发布 GitHub Release 时，将对应提交的 `index.html` 作为 `Dayrill.html` 上传并下载核对 |
 | CONTRIBUTING.md | 项目结构、提交信息、更新记录格式、测试和发布流程。开发方式变化时更新本页 |
 | [AGENTS.md](./AGENTS.md) | AI 协作约定、常用命令和贡献规范索引 |
-| [docs/guide.md](./docs/guide.md) | 当前正式版的详细操作、备份、升级和排错。功能变化时随版本更新 |
+| [docs/guide.md](./docs/guide.md) | 当前版本的详细操作、备份、导入和排错。发布前注明适用版本及旧版指南入口 |
 | [docs/roadmap.md](./docs/roadmap.md) | 待评估的需求、优先级和长期设计约束。范围确认后，将具体任务移入待办 |
 | [首页标志](./docs/mark.svg) · [截图](./docs/preview.png) · [改期演示](./docs/reschedule.gif) | 界面有明显变化时，用虚构排期更新截图和演示，核对图注中的日期与项目名称 |
 | [tests/](./tests/) | 浏览器回归脚本。按版本命名，如 `v1.3.cjs`，需要拆分时加主题，如 `v1.4-export.cjs` |

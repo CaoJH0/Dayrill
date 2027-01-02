@@ -14,7 +14,7 @@ Keep the public template blank with five default projects, no scheduled items, a
 
 Follow the [roadmap](docs/roadmap.md) for sequencing and [TODO.md](TODO.md) for acceptance criteria. Redesign the task model, date calculations, and editing interactions. Reuse proven behavior for file protection, history, layout, and export. Keep the default interface simple, with single-choice filters and warnings on the chart.
 
-- v1.15 still uses `VerticalGantt/1`. Switch to `VerticalGantt/2` during v2.0 implementation. Update fixtures, release checks, and the format instructions in [CONTRIBUTING.md](CONTRIBUTING.md#开发与数据) with that change.
+- Use `VerticalGantt/2` for v2.x templates, test fixtures and release checks. Historical v1.x releases use `VerticalGantt/1`. See [CONTRIBUTING.md](CONTRIBUTING.md#开发与数据).
 - In v2.0, import only same-format v2.x schedules. Detect and reject v1.x before importing or writing, direct users to the original HTML, and omit legacy migration code. Preserve validation, view repair, authorization, conflict detection, and backup.
 - Use one task model and a single level of same-project subtasks. Allow ordinary independent nodes to expand into main tasks and shrink back. A parent with children stays a main task even at one day. Only independent nodes and one-day subtasks can be milestones. All unfinished items become overdue the day after their end date. Preserve identity and links when changing duration. Cross-project arrows never move other tasks.
 
@@ -23,7 +23,7 @@ Follow the [roadmap](docs/roadmap.md) for sequencing and [TODO.md](TODO.md) for 
 Open `index.html` in desktop Chrome or Edge without a build or server. Run Node.js commands from the repository root.
 
 - `npm install --no-save --package-lock=false playwright` installs Playwright locally if missing.
-- `node tests/v1.15.cjs` checks cross-project arrows offline in both browsers. Append `chrome` or `msedge` to select one.
+- `node tests/v2.0.cjs` checks date changes, task conversions, milestones, overdue items and undo history. Run `node tests/v1.15.cjs` for cross-project arrows. Both scripts run offline in Chrome and Edge. Append `chrome` or `msedge` to select one.
 - `node tests/v1.6-perf.cjs` benchmarks large schedules. Run it separately from other browser tests.
 
 ## Coding Style and Naming
@@ -38,7 +38,7 @@ Keep proposals in the [roadmap](docs/roadmap.md). Move confirmed tasks and accep
 
 Cover changed behavior with Playwright scripts named by version and optional topic, e.g. `v1.4-import.cjs`. No coverage threshold is configured. Run the [regression suite](CONTRIBUTING.md#运行测试) and use temporary copies for [manual checks](CONTRIBUTING.md#通用人工检查).
 
-For v2.0, establish the v1.15 baseline before refactoring. Adapt fixtures and assertions to the new format while keeping regression coverage for retained behavior. Run one Ponytail Review after the core refactor is complete and the first offline functional tests pass in both Chrome and Edge. Apply verified simplifications before final release checks. Compare source lines and bytes before and after cleanup, repeat both browser suites, and run [performance checks](CONTRIBUTING.md#大排期性能复测) separately on the same machine and browser with equivalent schedules.
+The v1.15 baseline and the single v2.0 Ponytail Review are recorded in [TODO.md](TODO.md#测试与验收). Keep coverage for retained behavior when updating tests. Before release, compare source lines and bytes, repeat the complete offline suites in both browsers, and run [performance checks](CONTRIBUTING.md#大排期性能复测) separately on the same machine with equivalent schedules.
 
 ## Commits and Pull Requests
 
