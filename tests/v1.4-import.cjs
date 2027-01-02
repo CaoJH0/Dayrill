@@ -8,24 +8,24 @@ const html = fs.readFileSync(entry,'utf8');
 const record = text => JSON.parse(text.match(/<script id="plan-data" type="application\/json">([\s\S]*?)<\/script>/)[1]);
 const start = Date.UTC(2027,4,1)/86400000;
 const task = {id:'stage',p:'p1',title:'舞台 <布景> & "试灯"',status:'进行中',note:'预算 $& $1\n请保留 </script> 和 <b>原文</b> 🎪',a:start+2,b:start+6};
-const fixed = {id:'fixed',p:'p1',title:'场地交接',status:'已完成',note:'工期外的节点',a:start+1,parent:'stage',follow:false,critical:true};
-const follows = {id:'n',p:'p1',title:'联排',status:'未开始',note:'跟随移动',a:start+4,parent:'stage',follow:true};
+const fixed = {id:'fixed',p:'p1',title:'场地交接',status:'已完成',note:'工期外的节点',a:start+1,b:start+1,parent:'stage',follow:false,critical:true};
+const follows = {id:'n',p:'p1',title:'联排',status:'未开始',note:'跟随移动',a:start+4,b:start+4,parent:'stage',follow:true};
 const plan = {
   projects:[{id:'p1',name:'市集 & 演出'},{id:'p2',name:'宣传'}],
-  items:[task,fixed,follows,{id:'poster',p:'p2',title:'海报',status:'已完成',a:start+7,note:'<img src="https://legacy.test/note.png">'}],
+  items:[task,fixed,follows,{id:'poster',p:'p2',title:'海报',status:'已完成',a:start+7,b:start+7,note:'<img src="https://incoming.test/note.png">'}],
   view:{start,span:14,months:0}
 };
-const file = {format:'VerticalGantt/1',id:'old-plan',version:9,savedAt:'2027-01-01T00:00:00Z',plan};
+const file = {format:'VerticalGantt/2',id:'source-plan',version:9,savedAt:'2027-01-01T00:00:00Z',plan};
 const block = data => '<script id="plan-data" type="application/json">'+JSON.stringify(data).replace(/</g,'\\u003c')+'</script>';
-const legacyShell = '<!doctype html><title>旧程序</title><script>window.legacyRan=true</script>'+
-  '<img src="https://legacy.test/old.png"><link rel="stylesheet" href="https://legacy.test/old.css">';
-const legacy = legacyShell+block(file);
+const sourceShell = '<!doctype html><title>来源程序</title><script>window.sourceRan=true</script>'+
+  '<img src="https://incoming.test/old.png"><link rel="stylesheet" href="https://incoming.test/old.css">';
+const incoming = sourceShell+block(file);
 const badView = structuredClone(file);
 badView.plan.view.span=0;
-delete badView.plan.items[2].note; // 旧排期允许省略空备注，修复视图时不应补写字段。
+delete badView.plan.items[2].note; // 允许省略空备注，修复视图时不应补写字段。
 const repaired = {...badView.plan,view:null};
 
-// 直接打开和选择旧文件共用异常样例。混合损坏时须先报告排期错误。
+// 直接打开和导入文件共用异常样例。混合损坏时须先报告排期错误。
 function invalidPlan(change,where) {
   const copy=structuredClone(file);
   change(copy.plan);
@@ -34,7 +34,8 @@ function invalidPlan(change,where) {
 const invalid = [
   ['',/数据块|排期数据/],[block(file)+block(file),/多个|重复/],
   [block(file).replace('application/json','text/plain'),/类型/],
-  [block(file).replace('{',''),/解析/],[block({...file,format:'VerticalGantt/2'}),/格式/],
+  [block(file).replace('{',''),/解析/],[block({...file,format:'VerticalGantt/3'}),/格式/],
+  [block({...file,format:'VerticalGantt/1',plan:{}}),/v1\.x.*原版 HTML/],
   [block({...file,id:'  '}),/标识/],[block({...file,version:-1}),/版本号/],
   [block({...file,savedAt:'invalid'}),/保存时间/],
   invalidPlan(q=>q.projects=[],/项目/),invalidPlan(q=>q.items=null,/安排/),
@@ -43,6 +44,9 @@ const invalid = [
   invalidPlan(q=>q.items[2].id='bad,id',/第 3 项安排/),
   invalidPlan(q=>q.items[0].p='unknown',/第 1 项安排/),
   invalidPlan(q=>q.items[0].b=start,/第 1 项安排/),
+  invalidPlan(q=>delete q.items[2].b,/第 3 项安排/),
+  invalidPlan(q=>q.items[0].critical=true,/里程碑/),
+  invalidPlan(q=>{q.items[0].b=q.items[0].a;q.items[0].critical=true},/有子任务.*里程碑/),
   invalidPlan(q=>q.items[0].a+=.5,/第 1 项安排/),
   invalidPlan(q=>q.items[1].a=Date.UTC(10000,0,1)/86400000,/第 2 项安排/),
   invalidPlan(q=>q.items[0].status='未知',/第 1 项安排/),
@@ -62,7 +66,7 @@ const invalid = [
 async function checkDirect(ctx,repair) {
   // 从真实 file:// 入口加载，只在启动前替换内存里的数据块，观察是否尝试恢复关联。
   const local = await ctx.newPage();
-  // 旧文件的属性顺序可能不同，修复副本仍应生成标准数据块。
+  // 数据块的属性顺序可能不同，修复副本仍应生成标准数据块。
   const broken=block(badView).replace('id="plan-data" type="application/json"','type="application/json" id="plan-data"');
   const cases = [...invalid,[broken,/视图/]];
   let downloads=0;
@@ -110,7 +114,7 @@ async function test(channel) {
       page.on('pageerror',e=>errors.push(e.message));
       page.on('download',d=>downloads.push(d.suggestedFilename()));
     });
-    ctx.on('request',r=>{if(r.url().startsWith('https://legacy.test/'))requests.push(r.url())});
+    ctx.on('request',r=>{if(r.url().startsWith('https://incoming.test/'))requests.push(r.url())});
     const p = await ctx.newPage();
     const url = 'https://dayrill.test/';
     await p.route(url,r=>r.fulfill({contentType:'text/html;charset=utf-8',body:html}));
@@ -127,11 +131,10 @@ async function test(channel) {
       assert.ok(head.includes('https://creativecommons.org/licenses/by-nc/4.0/'));
       return body;
     }
-    const choose = text => p.setInputFiles('#importFile',{name:'旧排期.html',mimeType:'text/html',buffer:Buffer.from(text)});
-    async function preview(text=legacy) {
+    const choose = text => p.setInputFiles('#importFile',{name:'排期.html',mimeType:'text/html',buffer:Buffer.from(text)});
+    async function preview(text=incoming) {
       await choose(text);
-      await p.waitForSelector('#importConfirm:enabled');
-      assert.ok(await p.isVisible('#importPreview'));
+      await p.waitForSelector('#importPreview');
     }
     async function unchanged() {
       assert.ok(await p.isEnabled('#undo')&&await p.isEnabled('#redo'));
@@ -140,8 +143,8 @@ async function test(channel) {
     }
     async function reopen(body,expected,filename,origin=p) {
       const data=record(body);
-      assert.doesNotMatch(body,/legacyRan|legacy\.test\/old\./);
-      assert.equal(downloads.at(-1),filename);
+      assert.doesNotMatch(body,/sourceRan|incoming\.test\/old\./);
+      if(filename)assert.equal(downloads.at(-1),filename);
       assert.equal(data.format,file.format);
       assert.ok(data.id&&data.id!==file.id&&data.id!==record(html).id);
       assert.equal(data.version,0);
@@ -149,9 +152,9 @@ async function test(channel) {
       const copy=await ctx.newPage();
       await copy.route(url,r=>r.fulfill({contentType:'text/html;charset=utf-8',body}));
       await copy.goto(url);
-      // 直接修复从 file:// 发起，导入升级从内存页发起。逐字核对实际生成副本的页面程序。
+      // 修复和下载的副本均须保留当前页面程序。
       assert.ok((await copy.textContent('#gantt-js'))===(await origin.textContent('#gantt-js')),'副本应使用当前版程序');
-      assert.equal(await copy.evaluate(()=>Boolean(window.legacyRan)),false);
+      assert.equal(await copy.evaluate(()=>Boolean(window.sourceRan)),false);
       assert.equal(await copy.locator('.lane').count(),expected.projects.length);
       return copy;
     }
@@ -167,11 +170,11 @@ async function test(channel) {
     await p.keyboard.press('Control+z');
     const before = record(await download('#download')).plan;
     await p.click('#importPlan');
-    assert.ok(await p.isDisabled('#importConfirm'));
+    assert.equal(await p.locator('#importConfirm,[data-act=upgrade]').count(),0);
     await preview();
     assert.ok(await p.isHidden('#importApply')&&await p.isDisabled('#importApply'));
     assert.match(await p.innerText('#importInfo'),/空白模板/);
-    assert.match(await p.innerText('#importSummary'),/2.*项目.*1.*任务.*3.*节点/);
+    assert.match(await p.innerText('#importSummary'),/2.*项目.*4.*安排/);
     const details = p.locator('#importProjects details').first();
     const articles = details.locator('article');
     async function expandFirst() {
@@ -181,7 +184,7 @@ async function test(channel) {
     }
     await expandFirst();
     const contents = await details.textContent();
-    for(const value of [plan.projects[0].name,task.title,task.note,fixed.title,follows.title,'日期固定','跟随任务移动','关键节点'])
+    for(const value of [plan.projects[0].name,task.title,task.note,fixed.title,follows.title,'日期固定','跟随主任务移动','子任务','里程碑'])
       assert.ok(contents.includes(value),value);
     assert.equal(await p.locator('#importPreview img,#importPreview script').count(),0);
     await p.keyboard.press('Escape');
@@ -189,28 +192,18 @@ async function test(channel) {
     assert.equal(downloads.length,1);
     await unchanged();
 
-    // 每次先选有效文件，确认重新选择错误文件后不再能下载上一份预览。
+    // 每次先选有效文件，确认换选错误文件后清空上一份预览。
     await p.click('#importPlan');
     for(const [body,reason] of [...invalid,[block(file).slice(0,-9),/不完整/]]){
-      await preview();await choose(legacyShell+body);
+      await preview();await choose(sourceShell+body);
       await p.waitForSelector('#importError:visible');
       assert.match(await p.innerText('#importError'),reason);
-      assert.ok(await p.isDisabled('#importConfirm'));
+      assert.ok(await p.isDisabled('#importApply'));
       assert.equal(await p.isVisible('#importPreview'),false);
       assert.ok(await p.isHidden('#repairConfirm'));
     }
     await p.click('#pop .formfoot [data-act=cancel]');
     assert.equal(downloads.length,2);
-    await unchanged();
-
-    await p.click('#importPlan');
-    await preview();
-    const source = await p.locator('#importFile').evaluateHandle(el=>el.files[0]);
-    const upgraded = await download('#importConfirm');
-    assert.equal(await source.evaluate(file=>file.text()),legacy);
-    assert.equal(await p.evaluate(()=>Boolean(window.legacyRan)),false);
-    assert.equal(downloads.length,4);
-    const copy = await reopen(upgraded,plan,'Dayrill-升级副本.html');
     await unchanged();
 
     // 同一项目 5,000 条，初始不展开详情。折叠释放条目，其他项目仍可单独展开。
@@ -222,9 +215,9 @@ async function test(channel) {
     await details.locator('summary').click();
     await articles.first().waitFor({state:'detached'});
 
-    // 页边界的节点关联第一页的任务。仅翻动当前项目，确保备注与次序完整。
+    // 页边界的子任务归属第一页的主任务。仅翻动当前项目，确保备注与次序完整。
     const mixed = {...plan,items:[task,...Array.from({length:204},(_,i)=>({
-      ...follows,id:'n'+i,a:start+10+i,title:'联排'+i,note:'第 '+(i+2)+' 项备注'
+      ...follows,id:'n'+i,a:start+10+i,b:start+10+i,title:'联排'+i,note:'第 '+(i+2)+' 项备注'
     })),plan.items.at(-1)]};
     const sample = block({...file,plan:mixed});
     await preview(sample);await expandFirst();
@@ -241,7 +234,7 @@ async function test(channel) {
       assert.deepEqual(await articles.locator('.meta').allTextContents(),slice.map(o=>o.title));
       assert.deepEqual(await articles.locator('.memo').allTextContents(),slice.map(o=>o.note));
       const texts=await articles.allTextContents();
-      assert.ok(texts.every((text,i)=>!slice[i].parent||text.includes('所属任务　'+task.title)));
+      assert.ok(texts.every((text,i)=>!slice[i].parent||text.includes('所属主任务　'+task.title)));
       assert.equal(await other.locator('.memo').textContent(),plan.items.at(-1).note);
     }
     // 最后一页存在非法关联时，完整校验仍须先于预览。重选后从第一页导出全部内容。
@@ -250,21 +243,20 @@ async function test(channel) {
     await choose(block({...file,plan:bad}));
     await p.waitForSelector('#importError:visible');
     assert.match(await p.innerText('#importError'),/第 205 项安排/);
-    assert.ok(await p.isDisabled('#importConfirm')&&await p.isHidden('#importPreview'));
+    assert.ok(await p.isDisabled('#importApply')&&await p.isHidden('#importPreview'));
     await preview(sample);await expandFirst();
     assert.ok(await prev.isDisabled());
-    const bigCopy=await reopen(await download('#importConfirm'),mixed,'Dayrill-升级副本.html');
-    await bigCopy.close();
+    await p.keyboard.press('Escape');
     await unchanged();
 
     // 视图异常须明确确认。取消和确认后都保留当前网页的排期与历史。
-    const broken=legacyShell+block(badView);
+    const broken=sourceShell+block(badView);
     for(const cancel of [true,false]){
       const count=downloads.length;
       await p.click('#importPlan');await choose(broken);
       await p.waitForSelector('#repairConfirm:visible');
       assert.match(await p.innerText('#importError'),/视图/);
-      assert.ok(await p.isHidden('#importPreview')&&await p.isDisabled('#importConfirm'));
+      assert.ok(await p.isHidden('#importPreview')&&await p.isDisabled('#importApply'));
       assert.equal(downloads.length,count);
       const original=await p.locator('#importFile').evaluateHandle(el=>el.files[0]);
       if(cancel)await p.keyboard.press('Escape');else await repair(p);
@@ -280,7 +272,7 @@ async function test(channel) {
 
     // 当前页已撤销至五个默认空项目。预览或换选失效文件不应破坏重做记录。
     await p.click('#importPlan');await preview(sample);
-    assert.equal(await p.innerText('#importSource'),'旧排期.html');
+    assert.equal(await p.innerText('#importSource'),'排期.html');
     assert.match(await p.innerText('#importTarget'),/仅本页/);
     assert.equal(await p.innerText('#importApply'),'导入到本页');
     assert.ok(await p.isEnabled('#importApply'));
@@ -290,6 +282,19 @@ async function test(channel) {
     assert.ok(await p.isHidden('#importPreview')&&await p.isDisabled('#importApply'));
     await p.keyboard.press('Escape');
     assert.ok(await p.isEnabled('#redo')&&await p.isDisabled('#undo'));
+
+    // 已就绪时换选旧格式，原有项目、历史及保存目标保持不变，来源未被写入。
+    await p.click('#importPlan');await preview(sample);
+    const target=await p.innerText('#importTarget');
+    const old=block({...file,format:'VerticalGantt/1'});
+    await choose(old);await p.waitForSelector('#importError:not(:empty)');
+    assert.match(await p.innerText('#importError'),/v1\.x.*原版 HTML/);
+    assert.ok(await p.isDisabled('#importApply')&&await p.isHidden('#importPreview'));
+    assert.equal(await p.innerText('#importTarget'),target);
+    assert.equal(await p.locator('#importFile').evaluate(el=>el.files[0].text()),old);
+    await p.keyboard.press('Escape');
+    assert.ok(await p.isEnabled('#redo')&&await p.isDisabled('#undo'));
+    assert.equal(await p.locator('.colhead').count(),5);
 
     // 只预览第一页，确认后所有项目及未展开的 105 项也必须存在。
     const count=downloads.length;
@@ -303,7 +308,8 @@ async function test(channel) {
     assert.equal(await p.locator('.colhead').count(),2);
     assert.match(await p.innerText('#storage'),/未保存/);
     assert.equal(downloads.length,count);
-    assert.deepEqual(record(await download('#download')).plan,mixed);
+    const bigCopy=await reopen(await download('#download'),mixed);
+    await bigCopy.close();
     await p.click('#importPlan');await preview(sample);
     assert.ok(await p.isHidden('#importApply')&&await p.isDisabled('#importApply'));
     await p.keyboard.press('Escape');
@@ -322,12 +328,14 @@ async function test(channel) {
     assert.equal(restored.view.months,3);
     assert.deepEqual({...restored,view:null},repaired);
     await p.click('#undo');
-    await p.click('#importPlan');await preview(legacy);
+    await p.click('#importPlan');await preview();
+    const source=await p.locator('#importFile').evaluateHandle(el=>el.files[0]);
     await p.click('#importApply');
-    assert.equal(await p.evaluate(()=>!!window.legacyRan),false);
-    assert.deepEqual(record(await download('#download')).plan,plan);
+    assert.equal(await source.evaluate(file=>file.text()),incoming);
+    assert.equal(await p.evaluate(()=>!!window.sourceRan),false);
+    const copy=await reopen(await download('#download'),plan);
 
-    // 核对升级副本的编辑字段及外部资源隔离。
+    // 核对同格式导入后普通备份的编辑字段及外部资源隔离。
     await copy.click('.point[data-key="fixed"]');
     assert.equal(await copy.isChecked('#follow'),false);
     assert.equal(await copy.isChecked('#critical'),true);
@@ -338,7 +346,7 @@ async function test(channel) {
     await checkDirect(ctx,repair);
     assert.deepEqual(requests,[]);
     assert.deepEqual(errors,[]);
-    console.log(channel,'通过空白模板直接导入、205 项完整性、异常拦截、原排期隔离、视图修复及升级副本重开检查');
+    console.log(channel,'通过空白模板直接导入、205 项完整性、异常拦截、原排期隔离、视图修复、旧格式拒绝及备份重开检查');
   } finally {await browser.close()}
 }
 (async()=>{

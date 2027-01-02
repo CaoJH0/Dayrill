@@ -7,8 +7,9 @@ const record = s => s.match(/<script id="plan-data" type="application\/json">(.*
 const raw = record(html);
 const start = Date.UTC(2027,4,1)/86400000;
 const task = {id:'main',p:'p1',title:'舞台搭建',status:'进行中',a:start+2,b:start+4,note:''};
-const node = {id:'n',p:'p1',title:'试灯',status:'未开始',a:start+3,parent:'main',follow:true,note:''};
-const fixed = {...node,id:'fixed',title:'场地交接',a:start+1,follow:false,critical:true};
+const at = a=>({a,b:a});
+const node = {id:'n',p:'p1',title:'试灯',status:'未开始',...at(start+3),parent:'main',follow:true,note:''};
+const fixed = {...node,id:'fixed',title:'场地交接',...at(start+1),follow:false,critical:true};
 const other = {...task,id:'other',p:'p4',title:'展板印刷'};
 const items = [task,node,fixed,other];
 const settle = page => page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
@@ -108,9 +109,9 @@ async function test(channel) {
     await press('Control+Shift+z');
     assert.equal(await p.locator('.name').last().innerText(),'备用项目');
 
-    // 先隐藏再筛选，验证全排期视图涵盖全部列和工期外的固定节点。
+    // 先隐藏再筛选，验证全排期视图涵盖全部列和工期外的固定子任务。
     await p.setViewportSize({width:1280,height:810});
-    const far = {...fixed,a:start+45};
+    const far = {...fixed,...at(start+45)};
     await load([task,node,far,other]);
     await config('p4');await act('solo');
     await p.click('#filter');await act('critical');
@@ -120,7 +121,8 @@ async function test(channel) {
     assert.equal(await p.isVisible('.point[data-key="fixed"]'),true);
     assert.equal(await p.locator('.period').count(),2);
     await clean();
-    await load([task,{...other,a:start+1200,b:start+1202},{...fixed,a:start+2500}]);
+    const spread=[task,{...other,a:start+1200,b:start+1202},{...fixed,...at(start+2500)}];
+    await load(spread);
     await fit();
     assert.equal(await p.locator('#segmentPicker option').count(),3);
     await p.click('#segmentNext');
@@ -136,7 +138,7 @@ async function test(channel) {
     async function locate(title){
       await press('Control+k');await p.fill('#searchInput',title);await press('Enter');await settle(p);
     }
-    await load([task,{...other,a:start+1200,b:start+1202},{...fixed,a:start+2500}]);
+    await load(spread);
     await fit();await p.click('#segmentNext');await settle(p);
     const oldRange=await range();
     await locate(task.title);
@@ -177,7 +179,7 @@ async function test(channel) {
     await load([]);await fit();await clean();
     assert.equal(await p.isVisible('.empty'),true);
 
-    // 普通改期只替换被拖动的一列。固定节点在工期外，不能随着工期线平移。
+    // 普通改期只替换被拖动的一列。固定子任务在工期外，不能随着工期线平移。
     await p.setViewportSize({width:1280,height:810});
     await load();
     const keepColumn = () => p.evaluate(()=>{
@@ -202,12 +204,12 @@ async function test(channel) {
     assert.ok(await sameColumn());
     await moveDays(1);await p.mouse.up();
     assert.ok(await sameColumn(),'列宽不变时松手不应重建其他列');
-    assert.deepEqual((await download()).items,[{...task,a:task.a+1,b:task.b+1},{...node,a:node.a+1},fixed,other]);
+    assert.deepEqual((await download()).items,[{...task,a:task.a+1,b:task.b+1},{...node,...at(node.a+1)},fixed,other]);
     await press('Control+z');await clean();
     for(const [sel,delta,expected] of [
       ['.period[data-key=main] [data-edge=a]',1,[{...task,a:task.a+1},node,fixed,other]],
       ['.period[data-key=main] [data-edge=b]',1,[{...task,b:task.b+1},node,fixed,other]],
-      ['.point[data-key=fixed]',-1,[task,node,{...fixed,a:fixed.a-1},other]]
+      ['.point[data-key=fixed]',-1,[task,node,{...fixed,...at(fixed.a-1)},other]]
     ]){
       await keepColumn();await moveDays(delta,sel);await p.mouse.up();
       assert.ok(await sameColumn(),sel);
@@ -215,9 +217,9 @@ async function test(channel) {
       await press('Control+z');await clean();
     }
 
-    // 跨年平移时，已筛掉的跟随节点仍计入预览，固定节点新落到工期外。
+    // 跨年平移时，已筛掉的跟随项仍计入预览，固定项新落到工期外。
     const dec=Date.UTC(2026,11,28)/86400000;
-    const stage={...task,a:dec,b:dec+4},lamp={...node,a:dec+2,status:'已完成'},key={...fixed,a:dec+1};
+    const stage={...task,a:dec,b:dec+4},lamp={...node,...at(dec+2),status:'已完成'},key={...fixed,...at(dec+1)};
     const holiday=[stage,lamp,key];
     await load(holiday,dec);
     await p.click('#filter');await act('unfinished');
@@ -227,7 +229,7 @@ async function test(channel) {
     assert.doesNotMatch(impact,/试灯/);
     assert.equal(await p.locator('.point[data-key=n]').count(),0);
     await p.mouse.up();
-    const shifted=[{...stage,a:dec+3,b:dec+7},{...lamp,a:dec+5},key];
+    const shifted=[{...stage,a:dec+3,b:dec+7},{...lamp,...at(dec+5)},key];
     assert.deepEqual((await download()).items,shifted);
     await press('Control+z');await clean();
     assert.deepEqual((await download()).items,holiday);
@@ -235,20 +237,20 @@ async function test(channel) {
     await press('Control+z');
     await moveDays(3,'.period[data-key=main] [data-edge=a]');
     const resized=await p.innerText('#float');
-    assert.match(resized,/节点日期不变/);assert.match(resized,/新增工期外\s*2/);
+    assert.match(resized,/子任务日期不变/);assert.match(resized,/新增工期外\s*2/);
     await press('Escape');await p.mouse.up();await clean();
     assert.deepEqual((await download()).items,holiday);
     assert.ok(await p.isEnabled('#redo'));
 
-    // 跟随节点已在工期外，最晚只能再移一天。预览与实际松手日期必须一致。
-    const last={...node,a:Date.UTC(9999,11,30)/86400000};
+    // 跟随项已在工期外，最晚只能再移一天。预览与实际松手日期必须一致。
+    const last={...node,...at(Date.UTC(9999,11,30)/86400000)};
     await load([task,last]);
     await moveDays(2);
     const limit=await p.innerText('#float');
     assert.match(limit,/5 月 4 日.*5 月 6 日/);
     assert.doesNotMatch(limit,/新增工期外\s*[1-9]/);
     await p.mouse.up();
-    assert.deepEqual((await download()).items,[{...task,a:task.a+1,b:task.b+1},{...last,a:last.a+1}]);
+    assert.deepEqual((await download()).items,[{...task,a:task.a+1,b:task.b+1},{...last,...at(last.a+1)}]);
     await press('Control+z');await clean();
     // 产生并行任务时需要重新分配列宽，检查相邻列与标题保持对齐。
     await load([...items,{...other,id:'next',p:'p1',a:start+5,b:start+6}]);
@@ -289,7 +291,7 @@ async function test(channel) {
     const moved = (await download()).items;
     const delta = moved[0].a-task.a;
     assert.ok(delta>=7);
-    assert.deepEqual(moved,[{...task,a:task.a+delta,b:task.b+delta},{...node,a:node.a+delta},fixed,other]);
+    assert.deepEqual(moved,[{...task,a:task.a+delta,b:task.b+delta},{...node,...at(node.a+delta)},fixed,other]);
     await press('Control+z');await clean();
     assert.equal(await range(),original);
     assert.deepEqual((await download()).items,items);
@@ -326,7 +328,7 @@ async function test(channel) {
       await p.keyboard.down('Shift');await p.mouse.click(x,at);await p.keyboard.up('Shift');
       assert.equal(await p.inputValue('#from'),date);await press('Escape');
     }
-    await p.mouse.click(x,y);assert.equal(await p.getAttribute('#pop','aria-label'),'编辑持续任务');
+    await p.mouse.click(x,y);assert.equal(await p.getAttribute('#pop','aria-label'),'编辑主任务');
     await press('Escape');await p.mouse.move(x,y+5);
     await p.mouse.wheel(0,120);await settle(p);assert.ok(await p.isHidden('#quickNode'));
     await p.click('#more');await settle(p);assert.ok(await p.isHidden('#quickNode'));

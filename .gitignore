@@ -33,3 +33,4 @@
 !/tests/v1.4-export.cjs
 !/tests/v1.14.cjs
 !/tests/v1.15.cjs
+!/tests/v2.0.cjs

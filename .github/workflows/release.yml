@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 已有 Release 的标签，例如 v1.15
+        description: 已有 Release 的标签，例如 v2.0
         required: true
         type: string
 
@@ -32,13 +32,17 @@ jobs:
           gh api --method GET "repos/$GH_REPO/contents/index.html" \
             -f ref="$ref" -H 'Accept: application/vnd.github.raw+json' > Dayrill.html
           node <<'NODE'
+          const assert = require('node:assert/strict');
           const html = require('node:fs').readFileSync('Dayrill.html', 'utf8');
-          const data = html.match(/<script id="plan-data" type="application\/json">(.*?)<\/script>/);
-          if (!data) throw Error('缺少日溪排期数据');
+          const blocks = html.match(/<script\s[^>]*\bid\s*=\s*["']?plan-data\b[^>]*>/gi);
+          assert.equal(blocks?.length, 1, '附件须有且仅有一个排期数据块');
+          const data = html.match(/^<script id="plan-data" type="application\/json">(.*?)<\/script>$/m);
+          assert.ok(data, '排期数据须使用单行 JSON');
           const { format, plan } = JSON.parse(data[1]);
-          if (format !== 'VerticalGantt/1' || plan.projects.length !== 5 || plan.items.length !== 0) {
-            throw Error('发布附件应为五个项目、零条安排的空白模板');
-          }
+          assert.equal(format, /^v1\./.test(process.env.TAG) ? 'VerticalGantt/1' : 'VerticalGantt/2');
+          assert.deepEqual(plan.projects, [...'一二三四五'].map((n,i) => ({id:'p'+(i+1),name:'项目'+n})));
+          assert.deepEqual(plan.items, []);
+          if (plan.arrows !== undefined) assert.deepEqual(plan.arrows, []);
           NODE
           sha256sum Dayrill.html
 

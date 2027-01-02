@@ -8,7 +8,7 @@ const data = JSON.parse(record(html));
 const day = Date.UTC(2026,11,30)/86400000;
 const iso = d => new Date(d*86400000).toISOString().slice(0,10);
 const item = (id,p,title,a,b,status,fields={}) => ({
-  id,p,title,a:day+a,...(b==null?{}:{b:day+b}),status,note:'',...fields
+  id,p,title,a:day+a,b:day+(b??a),status,note:'',...fields
 });
 data.plan.projects[4].name = '市集推广';
 data.plan.view = {start:day-3,span:14,months:0};
@@ -88,7 +88,7 @@ async function test(channel) {
     assert.equal(await page.isDisabled('#undo'),true);
     assert.doesNotMatch(await page.innerText('#storage'),/未保存/);
 
-    // 只显示父任务时复制，验证隐藏节点、固定日期和关键标志全部保留。
+    // 只显示主任务时复制，验证隐藏子任务、固定日期和里程碑标记全部保留。
     await filter('doing'); await visible('a');
     await page.hover('.tag.t');
     await press('Control+d');
@@ -110,8 +110,8 @@ async function test(channel) {
     await page.click('#edit [type=submit]');
     const moved = (await download()).items;
     assert.deepEqual(moved.slice(0,7),data.plan.items);
-    assert.equal(moved[8].a,following.a+1);
-    assert.equal(moved[9].a,fixed.a);
+    assert.deepEqual(moved[8],{...following,a:following.a+1,b:following.b+1});
+    assert.deepEqual(moved[9],fixed);
     await page.click('#undo');await page.click('#redo');
     assert.deepEqual((await download()).items,moved);
     await press('Control+z');
@@ -230,15 +230,15 @@ async function test(channel) {
     await page.selectOption('#progress','已完成');await press('Control+Enter');
     await focused('.colhead[data-p=p1] .name');
 
-    // 同一天的关联节点先进入列表，编辑后回到聚合入口。
+    // 同一天的单日子任务先进入列表，编辑后回到聚合入口。
     const grouped=structuredClone(data);
-    grouped.plan.items[2].a=grouped.plan.items[1].a;
+    grouped.plan.items[2].a=grouped.plan.items[2].b=grouped.plan.items[1].a;
     await load(html.replace(record(html),()=>JSON.stringify(grouped)));
     await open('.point.group');await focused('#pop [data-open]');
     await open('[data-open=c]');await focused('#title');
     await press('Escape');await focused('.hit[data-key="b,c"]');
     assert.deepEqual(errors,[]);
-    console.log(channel,'通过搜索定位、筛选、节点标记、复制目标、键盘焦点、重做、日期辅助和完整导出检查');
+    console.log(channel,'通过搜索定位、筛选、里程碑、复制目标、键盘焦点、重做、日期辅助和完整导出检查');
   } finally {
     await browser.close();
   }

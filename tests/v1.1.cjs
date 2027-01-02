@@ -12,10 +12,10 @@ const start = Date.UTC(2024, 0, 1) / 86400000;
 const task = (n, a, b, status='已完成') => ({
   id:'t'+n, p:'p1', title:'任务'+n, a:start+a, b:start+b, status, note:'原备注'
 });
-const legacyTask = task(1,8,18);
-delete legacyTask.note;
-const legacyNode = {id:'n',p:'p1',a:start+10,parent:'t1',title:'节点',status:'未开始',critical:false};
-const legacyItems = [legacyTask,legacyNode];
+const sampleTask = task(1,8,18);
+delete sampleTask.note;
+const sampleChild = {id:'n',p:'p1',a:start+10,b:start+10,parent:'t1',title:'试灯',status:'未开始',critical:false};
+const sampleItems = [sampleTask,sampleChild];
 const settle = page => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
 const guarded = page => page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', {cancelable:true})));
 async function checkStack(locator,items) {
@@ -101,15 +101,15 @@ async function test(channel) {
     await act('expand');
     for (const id of ids) assert.ok(await page.locator('.tag[data-key="'+id+'"]').isVisible());
 
-    const node = {id:'n',p:'p1',a:start+10,parent:'t1',title:'节点',status:'未开始',note:'',follow:true};
-    const nodes = dense.map(t=>({...node,id:'n'+t.id,parent:t.id,a:t.a}));
+    const node = {id:'n',p:'p1',a:start+10,b:start+10,parent:'t1',title:'试灯',status:'未开始',note:'',follow:true};
+    const nodes = dense.map(t=>({...node,id:'n'+t.id,parent:t.id,a:t.a,b:t.a}));
     await load([...dense,...nodes]);
     const pins = await checkStack(page.locator('.point'),nodes);
     await page.locator('.point.group').first().click();
     assert.deepEqual(await page.locator('#pop .owner').allTextContents(),dense.slice(0,pins[0].ids.length).map(o=>o.title));
     await esc();
 
-    await load([task(1,8,18),node,{...node,id:'fixed',a:start+15,follow:false}],30);
+    await load([task(1,8,18),node,{...node,id:'fixed',a:start+15,b:start+15,follow:false}],30);
     await page.click('.tag.t');
     await page.fill('#note','尚未提交的备注');
     await act('delete');
@@ -173,14 +173,14 @@ async function test(channel) {
     assert.deepEqual(await dates(),original);
     assert.equal(await guarded(page),false);
 
-    // 旧文件允许省略备注和跟随标记。先看后改，关闭未编辑的卡片不能改变脏状态。
-    await load(legacyItems,30);
-    await viewLegacyItems(page);
+    // 备注和跟随标记可选。先看后改，关闭未编辑的卡片不能改变脏状态。
+    await load(sampleItems,30);
+    await viewSampleItems(page);
     assert.ok(await page.isDisabled('#undo'));
     assert.doesNotMatch(await page.innerText('#storage'),/未保存/);
     assert.equal(await guarded(page),false);
     await page.click('.tag.t');await page.fill('#title','修改任务名');await page.press('#title','Enter');
-    await viewLegacyItems(page);
+    await viewSampleItems(page);
     assert.equal(await guarded(page),true);
     await undo();
     assert.equal(await guarded(page),false);
@@ -193,7 +193,7 @@ async function test(channel) {
     const [download]=await Promise.all([page.waitForEvent('download'),page.click('#download')]);
     source=fs.readFileSync(await download.path(),'utf8');
     await download.delete();
-    assert.deepEqual(JSON.parse(record(source)).plan.items,[legacyTask,{...legacyNode,follow:false,critical:true}]);
+    assert.deepEqual(JSON.parse(record(source)).plan.items,[sampleTask,{...sampleChild,follow:false,critical:true}]);
     await page.goto(url);await page.click('.point[data-key=n]');
     assert.equal(await page.isChecked('#follow'),false);
     assert.equal(await page.isChecked('#critical'),true);
@@ -205,13 +205,13 @@ async function test(channel) {
     await checkSavedCopy(ctx);
     await checkManualDownload(ctx);
     assert.deepEqual(errors,[]);
-    console.log(channel,'通过模板导入与保存目标隔离、首次选择、只读、另存和恢复授权、列宽与排序、密集排期、草稿保护、拖动、撤销、旧字段保留、异步保存与写后核对检查');
+    console.log(channel,'通过模板导入与保存目标隔离、首次选择、只读、另存和恢复授权、列宽与排序、密集排期、草稿保护、拖动、撤销、可选字段保留、异步保存与写后核对检查');
   } finally {
     await browser.close();
   }
 }
 
-async function viewLegacyItems(page) {
+async function viewSampleItems(page) {
   await page.click('.tag.t');
   await page.click('#edit button[type=submit]');
   await page.click('.point[data-key=n]');
@@ -296,9 +296,9 @@ async function checkFirstOpen(ctx){
 // 用不同的文件标识和版本号验证导入只取排期。所有选择器和磁盘均在浏览器内模拟。
 async function checkTemplateImport(ctx){
   const projects=[{id:'p1',name:'舞台'},{id:'p2',name:'灯光'}];
-  const plan={projects,items:legacyItems,view:{start,span:30,months:0}};
-  const old=html.replace(raw,()=>JSON.stringify({...JSON.parse(raw),id:'legacy',version:87,plan}))
-    .replace('<script id="gantt-js">','<script id="gantt-js">window.oldProgramRan=true;');
+  const plan={projects,items:sampleItems,view:{start,span:30,months:0}};
+  const old=html.replace(raw,()=>JSON.stringify({...JSON.parse(raw),id:'source',version:87,plan}))
+    .replace('<script id="gantt-js">','<script id="gantt-js">window.sourceProgramRan=true;');
   for(const mode of ['original','new','writeError','conflict']){
     const p=await ctx.newPage(),downloads=[];
     p.on('download',d=>downloads.push(d.suggestedFilename()));
@@ -326,7 +326,7 @@ async function checkTemplateImport(ctx){
     const disk=async()=>JSON.parse(record(await p.evaluate(i=>disks[i],target)));
     const preview=async()=>{
       await p.click('#importPlan');
-      await p.setInputFiles('#importFile',{name:'旧排期.html',mimeType:'text/html',buffer:Buffer.from(old)});
+      await p.setInputFiles('#importFile',{name:'来源排期.html',mimeType:'text/html',buffer:Buffer.from(old)});
       await p.waitForSelector('#importPreview');
     };
     await p.goto(pathToFileURL(entry).href);
@@ -348,6 +348,17 @@ async function checkTemplateImport(ctx){
     const blank=await disk(),baseWrites=target?[1]:[];
     assert.equal(blank.plan.items.length,0);
     assert.deepEqual(await p.evaluate(()=>writes),baseWrites);
+    if(mode==='original'){
+      const v1=old.replace('VerticalGantt/2','VerticalGantt/1');
+      await p.setInputFiles('#importFile',{name:'旧排期.html',mimeType:'text/html',buffer:Buffer.from(v1)});
+      await p.waitForSelector('#importError:not(:empty)');
+      assert.match(await p.innerText('#importError'),/v1\.x.*原版 HTML/);
+      assert.equal(await p.innerText('#importTarget'),'index.html');
+      assert.ok(await p.isDisabled('#importApply')&&await p.isDisabled('#undo'));
+      assert.deepEqual(await disk(),blank);
+      assert.deepEqual(await p.evaluate(()=>writes),[]);
+      await p.keyboard.press('Escape');await preview();
+    }
     const originalFile=await p.locator('#importFile').evaluateHandle(el=>el.files[0]);
     if(mode==='conflict')await p.evaluate(()=>disks[0]+='<!-- 外部更新 -->');
     await p.click('#importApply');
@@ -372,11 +383,11 @@ async function checkTemplateImport(ctx){
     const loaded=await disk();
     assert.equal(loaded.id,blank.id);assert.equal(loaded.version,blank.version+1);
     assert.deepEqual(loaded.plan,plan);
-    assert.ok(!await p.evaluate(i=>disks[i].includes('window.oldProgramRan=true'),target));
+    assert.ok(!await p.evaluate(i=>disks[i].includes('window.sourceProgramRan=true'),target));
     await p.click('#undo');await saved();assert.deepEqual((await disk()).plan.projects,blank.plan.projects);
     await p.click('#redo');await saved();assert.deepEqual((await disk()).plan,plan);
-    await p.click('.point[data-key=n]');await p.fill('#title','试灯');await p.press('#title','Enter');await saved();
-    assert.equal((await disk()).plan.items[1].title,'试灯');
+    await p.click('.point[data-key=n]');await p.fill('#title','再次试灯');await p.press('#title','Enter');await saved();
+    assert.equal((await disk()).plan.items[1].title,'再次试灯');
     assert.deepEqual(await p.evaluate(()=>writes),[...baseWrites,target,target,target,target]);
     if(target)assert.equal(await p.evaluate(()=>disks[0]),source);
     assert.deepEqual(downloads,[]);assert.equal(await p.evaluate(()=>picks),1);
@@ -387,14 +398,20 @@ async function checkTemplateImport(ctx){
 async function checkSavedCopy(ctx){
   const page=await ctx.newPage();
   const data=JSON.parse(raw);
-  data.plan.items=legacyItems;data.plan.view={start,span:30,months:0};
+  data.plan.items=sampleItems;data.plan.view={start,span:30,months:0};
   const initial=JSON.stringify(data),source=html.replace(raw,()=>initial);
+  const v1=source.replace('VerticalGantt/2','VerticalGantt/1');
   await page.addInitScript(({source,initial})=>{
     document.addEventListener('DOMContentLoaded',()=>{
       document.getElementById('plan-data').textContent=initial;
     },{once:true,capture:true});
     window.original=source;window.disk='';window.writes=0;
-    window.showOpenFilePicker=async()=>{throw Error('另存不需要关联原件')};
+    window.showOpenFilePicker=async()=>[{
+      name:'index.html',
+      async getFile(){return new Blob([window.disk])},
+      async queryPermission(){throw Error('不应请求写入 v1 排期')},
+      async createWritable(){throw Error('禁止写入 v1 排期')}
+    }];
     window.showSaveFilePicker=async options=>{
       window.suggested=options.suggestedName;
       if(window.mode==='cancel')throw new DOMException('取消','AbortError');
@@ -417,6 +434,15 @@ async function checkSavedCopy(ctx){
   await page.waitForSelector('#saveChoice',{state:'hidden'});
   await checkReadOnly(page);
   await page.click('#storage');
+  await page.evaluate(v1=>window.disk=v1,v1);
+  for(const selector of ['#saveOriginal','#saveNew']){
+    await page.click(selector);
+    await page.waitForSelector(selector+':enabled');
+    assert.match(await page.innerText('#saveFeedback'),/v1\.x.*原版 HTML/);
+    assert.equal(await page.evaluate(()=>window.disk),v1);
+    assert.equal(await page.evaluate(()=>window.writes),0);
+    assert.ok(await page.isVisible('#saveChoice')&&await page.isHidden('#new'));
+  }
   for(const [mode,pattern] of [['cancel',/取消/],['same',/不同/],['occupied',/已有内容/],['failed',/写入失败/],['readback',/未能核对/]]){
     await page.evaluate(mode=>{window.mode=mode;window.disk=mode==='occupied'?'已有内容':''},mode);
     await page.click('#saveNew');await page.waitForSelector('#saveNew:enabled');
@@ -430,20 +456,24 @@ async function checkSavedCopy(ctx){
   assert.equal(await page.evaluate(()=>window.suggested),'index-副本.html');
   assert.match(await page.innerText('#storage'),/春季排期.html/);
   const first=await disk();
+  assert.equal(first.format,'VerticalGantt/2');
   assert.notEqual(first.id,data.id);
   assert.deepEqual(first.plan,data.plan);
   await page.locator('.name').first().dblclick();await page.fill('.editname','新项目');await page.press('.editname','Enter');await saved();
   await page.locator('.period[data-key=t1]').click({modifiers:['Shift'],position:{x:8,y:18}});
-  await page.fill('#title','新增关联节点');await page.press('#title','Enter');await saved();
+  await page.fill('#title','新增子任务');await page.press('#title','Enter');await saved();
   const edited=await disk();
+  assert.equal(edited.format,'VerticalGantt/2');
   assert.equal(edited.plan.items.at(-1).parent,'t1');
+  assert.equal(edited.plan.items.at(-1).b,edited.plan.items.at(-1).a);
   assert.equal(edited.plan.projects[0].name,'新项目');
-  await page.keyboard.press('Control+z');await saved();assert.deepEqual((await disk()).plan.items,legacyItems);
+  await page.keyboard.press('Control+z');await saved();assert.deepEqual((await disk()).plan.items,sampleItems);
   await page.keyboard.press('Control+Shift+z');await saved();assert.deepEqual((await disk()).plan,edited.plan);
   assert.equal((await disk()).id,first.id);
   const snapshot=await page.evaluate(()=>window.disk);
   const [download]=await Promise.all([page.waitForEvent('download'),page.click('#download')]);
   const backup=JSON.parse(record(fs.readFileSync(await download.path(),'utf8')));await download.delete();
+  assert.equal(backup.format,'VerticalGantt/2');
   assert.deepEqual(backup.plan,edited.plan);assert.notEqual(backup.id,first.id);
   assert.equal(await page.evaluate(()=>window.disk),snapshot);
   // 在另一个页面直接打开新文件，检查干净模板、排期及版本标识。
@@ -477,8 +507,8 @@ async function checkReadOnly(page){
   await line.hover();assert.ok(await page.isHidden('#quickNode'));
   await line.press('Control+d');await line.press('Enter');
   assert.match(await page.innerText('#pop'),/只读/);
-  assert.equal(await page.locator('#pop form,#pop [data-act=duplicate],#pop [data-act=add]').count(),0);
-  await page.click('[data-open=n]');assert.match(await page.innerText('#pop'),/节点/);
+  assert.equal(await page.locator('#pop form,#pop [data-act=duplicate],#pop [data-act=subtask]').count(),0);
+  await page.click('[data-open=n]');assert.match(await page.innerText('#pop'),/子任务/);
   await page.keyboard.press('Escape');
   const r=await line.boundingBox();
   await page.mouse.move(r.x+8,r.y+15);await page.mouse.down();await page.mouse.move(r.x+8,r.y+70);await page.mouse.up();
@@ -558,7 +588,7 @@ async function checkPendingWrite(ctx) {
 async function checkReadback(ctx) {
   const page = await ctx.newPage();
   const data = JSON.parse(raw);
-  Object.assign(data.plan,{items:legacyItems,view:{start,span:30,months:0}});
+  Object.assign(data.plan,{items:sampleItems,view:{start,span:30,months:0}});
   const initialData = JSON.stringify(data);
   await page.addInitScript(({source,initialData})=>{
     document.addEventListener('DOMContentLoaded',()=>{
@@ -614,7 +644,7 @@ async function checkReadback(ctx) {
       await page.evaluate(()=>window.disk+='<!-- 外部修改 -->');
     }
     if(mode==='same'){
-      await viewLegacyItems(page);
+      await viewSampleItems(page);
       assert.match(await status(),/重试核对/);
       await page.evaluate(()=>window.failReads=1);
       await retry();
@@ -652,7 +682,7 @@ async function checkReadback(ctx) {
     if(mode==='same')assert.equal(disk,initial);
     if(mode==='undo'){
       // 先改名再撤销已有两次写入。再次查看不能触发第三次写入或清除重做。
-      await viewLegacyItems(page);
+      await viewSampleItems(page);
       assert.equal(await status(),'已保存');
       assert.equal(await guarded(page),false);
       assert.ok(await page.isDisabled('#undo')&&await page.isEnabled('#redo'));
@@ -664,7 +694,7 @@ async function checkReadback(ctx) {
       await page.click('#edit button[type=submit]');
       await page.waitForFunction(()=>document.getElementById('storage').textContent==='已保存');
       const saved = JSON.parse(record(await page.evaluate(()=>window.disk)));
-      assert.deepEqual(saved.plan.items,[{...legacyTask,title:'新标题'},{...legacyNode,status:'进行中'}]);
+      assert.deepEqual(saved.plan.items,[{...sampleTask,title:'新标题'},{...sampleChild,status:'进行中'}]);
     }
   }
   await page.close();

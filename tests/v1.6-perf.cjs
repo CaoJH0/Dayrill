@@ -5,15 +5,16 @@ const fs = require('node:fs');
 const {execFileSync} = require('node:child_process');
 const {chromium} = require('playwright');
 
-function makePlan(columns,count) {
+function makePlan(columns,count,format='VerticalGantt/2') {
   const start = Date.UTC(2027,2,1)/86400000;
   const projects = Array.from({length:columns},(_,i)=>({id:'p'+i,name:'项目 '+(i+1)}));
   const items = [];
   for(let i=0;i<count/2;i++){
     const col=i%columns,a=start+(Math.floor(i/columns)*7+col*3)%365;
     const common={p:projects[col].id,status:'未开始',note:''};
-    items.push({...common,id:'t'+i,title:'任务 '+(i+1),a,b:a+4},
-      {...common,id:'n'+i,title:'节点 '+(i+1),a:a+2,parent:'t'+i,follow:true});
+    const child={...common,id:'n'+i,title:'节点 '+(i+1),a:a+2,parent:'t'+i,follow:true};
+    if(format==='VerticalGantt/2')child.b=child.a;
+    items.push({...common,id:'t'+i,title:'任务 '+(i+1),a,b:a+4},child);
   }
   return {projects,items,view:{start,span:30,months:0}};
 }
@@ -31,7 +32,11 @@ async function measure(browser,html,columns,count) {
     const errors=[];
     ctx.on('page',p=>p.on('pageerror',err=>errors.push(err.message)));
     const source=html.replace(/<script id="plan-data" type="application\/json">(.*?)<\/script>/,
-      (block,raw)=>block.replace(raw,()=>JSON.stringify({...JSON.parse(raw),plan:makePlan(columns,count)})));
+      (block,raw)=>{
+        const data=JSON.parse(raw);
+        data.plan=makePlan(columns,count,data.format);
+        return block.replace(raw,()=>JSON.stringify(data));
+      });
     const url='https://dayrill.test/';
     await ctx.route(url,r=>r.fulfill({contentType:'text/html; charset=utf-8',body:source}));
     async function open(){

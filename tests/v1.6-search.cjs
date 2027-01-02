@@ -8,7 +8,7 @@ const raw = html.match(/<script id="plan-data" type="application\/json">(.*?)<\/
 const data = JSON.parse(raw);
 data.plan=makePlan(50,5000);
 const {items}=data.plan;
-const expected=items.filter(o=>o.b).sort((a,b)=>a.a-b.a);
+const expected=items.filter(o=>!o.parent).sort((a,b)=>a.a-b.a);
 for(let i=0;i<expected.length;i+=3)expected[i].note='备注中也有任务名称';
 const lastNode=items.at(-1);
 lastNode.title='跨年演出'.repeat(35)+'终场';
@@ -103,7 +103,7 @@ async function test(channel){
 
     // 先查隐藏的项目，再查折叠列中的远期节点。两次定位后仍能回到第一次查找前。
     const {start}=data.plan.view;
-    const point=(p,title,day,status='进行中')=>({id:'n'+p,p,title,a:start+day,status,note:''});
+    const point=(p,title,day,status='进行中')=>({id:'n'+p,p,title,a:start+day,b:start+day,status,note:''});
     const plan={projects:data.plan.projects.slice(0,4),view:{start:start-30,span:14,months:0},
       items:[point('p0','搭建',1),point('p1','退还押金',365,'已完成'),
         point('p2','排练',3),point('p3','归档',200,'已完成')]};

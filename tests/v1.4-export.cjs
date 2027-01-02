@@ -6,7 +6,7 @@ const html = fs.readFileSync(require.resolve('../index.html'),'utf8');
 const raw = html.match(/<script id="plan-data" type="application\/json">(.*?)<\/script>/)[1];
 const start = Date.UTC(2026,11,28)/86400000;
 const projects = ['场地','节目','物料','摊位','设计','结算'].map((name,i)=>({name,id:'p'+i}));
-const node = (id,p,a,more={})=>({id,title:id,p,a:start+a,status:'未开始',note:'私密备注',...more});
+const node = (id,p,a,more={})=>({id,title:id,p,a:start+a,b:start+a,status:'未开始',note:'私密备注',...more});
 const items = [
   node('搭建','p0',-2,{b:start+4000,status:'进行中'}),
   node('灯光','p0',4,{parent:'搭建',follow:false,critical:true}),
@@ -249,7 +249,7 @@ async function test(channel) {
     await esc();
 
     // 单日超过一页、并行任务需要拆列时，续页仍应能找到每一个名称。
-    await load(Array.from({length:52},(_,i)=>node('条目'+i,'p0',0,i<7?{b:start}:{})),projects.slice(0,1));
+    await load(Array.from({length:52},(_,i)=>node('条目'+i,'p0',i<7?-1:0,{b:start})),projects.slice(0,1));
     await open();
     const names = [];
     do {
@@ -302,11 +302,11 @@ async function test(channel) {
     assert.doesNotMatch(filtered,/总装|T\d{2,}|任务见第|排除项目|排除条目/);
     await esc();
 
-    // 子任务有独立编号和节点。跨页时主任务与子任务互引，排除主任务后不输出其信息。
+    // 主任务同时拥有单日及多日子任务。跨页时互引，排除主任务后不输出其信息。
     const family=[
       node('root','p0',1,{title:'保密主任务',b:start+21,status:'已完成'}),
       node('child','p0',6,{title:'灯光安装',b:start+23,parent:'root'}),
-      node('subpin','p0',9,{title:'试灯',parent:'child'}),
+      node('subpin','p0',3,{title:'试灯',parent:'root'}),
       node('later','p0',48,{title:'撤场收尾',b:start+51,parent:'root',follow:false})];
     // 第一页中段仅有一个子任务。检查两边的橙红色轮廓和中间的白底。
     async function checkRing(){
@@ -325,15 +325,43 @@ async function test(channel) {
     const onMain=await checkRing();
     const familyPages=await sheets();
     assert.equal(familyPages.length,3);
-    assert.match(familyPages[0],/T01.*保密主任务.*子任务见第 3 页.*灯光安装.*主任务 T01.*试灯/);
+    assert.match(familyPages[0],/T01.*保密主任务.*子任务见第 3 页.*试灯.*主任务 T01.*灯光安装.*主任务 T01/);
     assert.match(familyPages[1],/续 · 灯光安装.*工期外.*主任务 T01/);
     assert.match(familyPages[2],/撤场收尾.*固定.*工期外.*主任务 T01.*见第 1 页/);
     await esc();await p.click('#filter');await act('unfinished');await open();
     assert.deepEqual(await checkRing(),onMain,'筛掉主任务后，子任务应保留原来的长圆');
     const childrenOnly=(await sheets()).join('|');
-    assert.match(childrenOnly,/灯光安装.*试灯.*撤场收尾/);
+    assert.match(childrenOnly,/试灯.*灯光安装.*撤场收尾/);
     assert.doesNotMatch(childrenOnly,/保密主任务|主任务 T|子任务见第/);
     await esc();
+
+    // 单日主任务仍有工期线。隐藏主任务时，单日子任务和里程碑仍为空心。
+    const single=[node('筹备','p0',1,{status:'已完成'}),node('校对','p0',3,{parent:'筹备'}),
+      node('交稿','p0',4,{parent:'筹备',critical:true}),node('回访','p0',5)];
+    await load(single,projects.slice(0,1));
+    for(const hidden of [false,true]){
+      if(hidden){await p.click('#filter');await act('unfinished')}
+      await open();
+      const body=(await sheets()).join('|');
+      assert.match(body,/主任务.*子任务（单日 \/ 多日）.*独立节点.*里程碑.*校对.*交稿.*回访/);
+      assert.doesNotMatch(body,/关联节点|关键节点|持续任务/);
+      if(hidden)assert.doesNotMatch(body,/筹备|T01|工期外/);
+      else assert.match(body,/T01.*筹备.*校对.*工期外.*主任务 T01/);
+      const shapes=await p.locator('#shareCanvas').evaluate(canvas=>{
+        const ctx=canvas.getContext('2d');
+        const row=d=>ctx.getImageData(300,Math.round((122+664*(d+.5)/7)*2),80,1).data;
+        const green=row(1).some((n,i,p)=>i%4===0&&p[i+1]-n>40);
+        const hollow=[3,4,5].map(d=>{
+          const line=row(d),xs=[];
+          for(let x=0;x<line.length;x+=4)if(line[x]-line[x+1]>60)xs.push(x);
+          if(!xs.length)return null;
+          return line[4*Math.round((xs[0]+xs.at(-1))/8)+1]>220;
+        });
+        return {green,hollow};
+      });
+      assert.deepEqual(shapes,{green:!hidden,hollow:[true,true,false]});
+      await esc();
+    }
 
     // 一条超长任务每页覆盖 24 天，跨页只需一份索引。119 张图加索引可导出，120 张图加索引超限。
     const lastDay=pages=>new Date((start+24*pages-1)*86400000).toISOString().slice(0,10);
@@ -345,7 +373,7 @@ async function test(channel) {
     await p.fill('#shareEnd',lastDay(120));await invalid(/超过 120 页/);
     await esc();
 
-    // 跨年任务出现在前两页，固定节点在第三页。编号与双向页码均须可追踪。
+    // 跨年任务出现在前两页，固定的单日子任务在第三页。编号与双向页码均须可追踪。
     const linked=[node('owner','p0',2,{title:'跨年演出',b:start+25,status:'已完成'}),
       node('fixed','p0',51,{title:'设备归还',parent:'owner',follow:false})];
     await load(linked,projects.slice(0,1),{start,span:60,months:0});await open();
@@ -355,11 +383,11 @@ async function test(channel) {
     assert.match(chain[1],/续 · 跨年演出/);
     assert.match(chain[2],/设备归还/);
     const id=chain[0].match(/T\d{2,}/)?.[0];
-    assert.ok(id&&chain.every(s=>s.includes(id)),'跨页任务和关联节点应使用同一任务编号');
-    assert.match(chain[0],/节点见第\s*3\s*页/);
+    assert.ok(id&&chain.every(s=>s.includes(id)),'跨页的主任务和子任务应使用同一主任务编号');
+    assert.match(chain[0],/子任务见第\s*3\s*页/);
     assert.match(chain[2],/固定/);
-    assert.match(chain[2],/任务见第\s*1(?:[–—\-、至]\s*2)?\s*页/);
-    // 同一个节点按日期、按筛选分别导出，父任务未入选时不显示其标题、编号或页码。
+    assert.match(chain[2],/主任务 T01\s*见第\s*1\s*页/);
+    // 同一单日子任务按日期、按筛选分别导出，主任务未入选时不显示其标题、编号或页码。
     async function checkIsolated(){
       const pages=await sheets();
       assert.match(pages.join('|'),/设备归还/);
@@ -368,14 +396,14 @@ async function test(channel) {
     await act('custom');await p.fill('#shareStart','2027-02-01');await checkIsolated();await esc();
     await p.click('#filter');await act('unfinished');await open();await checkIsolated();await esc();
 
-    // 固定节点在前，跳过无安排的日期段后，互引使用实际导出的页码。
+    // 固定的单日子任务在前，跳过无安排的日期段后，互引使用实际导出的页码。
     await load([node('定金','p0',0,{parent:'开幕',follow:false}),node('开幕','p0',54,{b:start+56})],
       projects.slice(0,1),{start,span:60,months:0});
     await open();
     const early=await sheets();
     assert.equal(early.length,2);
-    assert.match(early[0],/定金.*固定.*T01.*任务见第 2 页/);
-    assert.match(early[1],/T01.*开幕.*节点见第 1 页/);
+    assert.match(early[0],/定金.*固定.*主任务 T01.*见第 2 页/);
+    assert.match(early[1],/T01.*开幕.*子任务见第 1 页/);
     await esc();
 
     // 同日第 25 项在续页，前页要为互引文字、续页标记和完成勾留出空间。
@@ -384,8 +412,8 @@ async function test(channel) {
       node('交接','p0',0,{parent:'t00',follow:false}));
     await load(crowded,five);await open();await act('custom');await p.fill('#shareEnd','2026-12-28');
     const sameDay=await sheets();
-    assert.match(sameDay[0],new RegExp('T01.*续 · 甲.*节点见第 '+sameDay.length+' 页'));
-    assert.match(sameDay.at(-1),/交接.*固定.*T01.*任务见第 1 页/);
+    assert.match(sameDay[0],new RegExp('T01.*续 · 甲.*子任务见第 '+sameDay.length+' 页'));
+    assert.match(sameDay.at(-1),/交接.*固定.*主任务 T01.*见第 1 页/);
     await esc();
 
     await load(items);

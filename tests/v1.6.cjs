@@ -6,6 +6,7 @@ const html = fs.readFileSync(require.resolve('../index.html'),'utf8');
 const raw = html.match(/<script id="plan-data" type="application\/json">(.*?)<\/script>/)[1];
 const start = Date.UTC(2027,2,1)/86400000;
 const iso = day=>new Date(day*86400000).toISOString().slice(0,10);
+const at = a=>({a,b:a});
 const task = (id,p,offset)=>({id,p,title:'舞台 '+id,status:'进行中',a:start+offset,b:start+offset+3,note:'原备注'});
 const open = (p,id)=>p.press('.period[data-key="'+id+'"]','Enter');
 async function move(p,id,day,project){
@@ -43,7 +44,7 @@ const snapshot = p=>p.evaluate(async()=>{
 
 async function importHistory(p,load){
   const stage=task('stage','p1',0);
-  const pin={id:'test',p:'p1',title:'试灯',a:start+1,status:'未开始',parent:'stage',follow:false,critical:true};
+  const pin={id:'test',p:'p1',title:'试灯',...at(start+1),status:'未开始',parent:'stage',follow:false,critical:true};
   const plan={projects:[{id:'p1',name:'舞台'},{id:'p2',name:'音响'}],items:[stage,pin],view:{start,span:14,months:0}};
   const source=html.replace(raw,()=>JSON.stringify({...JSON.parse(raw),plan}));
   const preview=async()=>{
@@ -67,7 +68,7 @@ async function importHistory(p,load){
   await protectedPlan();await p.click('#undo');
   await p.locator('.name').first().press('Alt+ArrowRight');await protectedPlan();await p.click('#undo');
 
-  // 模板上已有筛选和项目显示设置。导入后显示完整的旧排期，撤销恢复原视图。
+  // 模板上已有筛选和项目显示设置。导入后显示完整的来源排期，撤销恢复原视图。
   await p.click('#projectView');await p.uncheck('.projectRow[data-p=p1] input');
   await p.click('.projectRow[data-p=p2] .fold-toggle');await p.click('[data-act=done]');
   await p.click('#filter');await p.click('[data-act=week]');
@@ -90,7 +91,7 @@ async function importHistory(p,load){
   await p.click('#undo');assert.deepEqual(await snapshot(p),{...before,redo:true});
 }
 
-async function quickNodes(p,load){
+async function quickSubtasks(p,load){
   const stage={...task('stage','p1',0),title:'舞台搭建',b:start+13};
   const other={...stage,id:'light',title:'灯光安装',a:start+4,b:start+9};
   for(const shift of [true,false]){
@@ -103,8 +104,9 @@ async function quickNodes(p,load){
       if(shift){
         await p.keyboard.down('Shift');await p.mouse.click(x,y);await p.keyboard.up('Shift');
       }else await p.click('#quickNode');
-      assert.equal(await p.getAttribute('#pop','aria-label'),'新建关联节点');
+      assert.equal(await p.getAttribute('#pop','aria-label'),'新建子任务');
       assert.equal(await p.inputValue('#from'),'2027-03-08');
+      assert.equal(await p.inputValue('#to'),'');
       assert.equal(await p.inputValue('#owner'),'p1');
       assert.equal(await p.inputValue('#association'),'stage');
       assert.ok(await p.isVisible('#title:focus')&&await p.isChecked('#follow'));
@@ -114,7 +116,7 @@ async function quickNodes(p,load){
     await p.mouse.move(0,0);
     await add();await p.fill('#title','试灯');await p.keyboard.press('Enter');
     const result=await snapshot(p),last=result.plan.items.at(-1);
-    assert.deepEqual(result.plan.items,[...plan.items,{id:last.id,title:'试灯',a:start+7,p:'p1',parent:stage.id,follow:true,status:'未开始',note:''}]);
+    assert.deepEqual(result.plan.items,[...plan.items,{id:last.id,title:'试灯',...at(start+7),p:'p1',parent:stage.id,follow:true,status:'未开始',note:''}]);
     await p.keyboard.press('Control+z');assert.deepEqual(await snapshot(p),{...initial,redo:true});
     await p.keyboard.press('Control+Shift+z');assert.deepEqual(await snapshot(p),result);
   }
@@ -122,17 +124,17 @@ async function quickNodes(p,load){
 
 async function preview(p,load){
   const stage={id:'stage',p:'p1',title:'搭台',status:'进行中',a:start,b:start+4};
-  const lamp={id:'lamp',p:'p1',title:'彩排',status:'已完成',a:start+2,parent:'stage',critical:false};
-  const key={...lamp,id:'key',title:'交付钥匙',a:start+1,follow:false,status:'未开始'};
+  const lamp={id:'lamp',p:'p1',title:'彩排',status:'已完成',...at(start+2),parent:'stage',critical:false};
+  const key={...lamp,id:'key',title:'交付钥匙',...at(start+1),follow:false,status:'未开始'};
   const plan=await load([stage,lamp,key]);
   const initial=await snapshot(p);
   const press=k=>p.keyboard.press(k),submit=()=>press('Control+Enter');
-  // 只是临时切换所属任务，回到原任务后仍应保留该节点的固定日期。
+  // 只是临时切换所属任务，回到原任务后仍应保留子任务的固定日期。
   await p.press('.point[data-key=key]','Enter');
   await p.selectOption('#association','');await p.selectOption('#association','stage');
   assert.equal(await p.isChecked('#follow'),false);
   await submit();assert.deepEqual(await snapshot(p),initial);
-  // 旧排期缺省的备注、跟随设置和显式 false 应保持原样，查看后仍可重做。
+  // 可选的备注、跟随设置和显式 false 应保持原样，查看后仍可重做。
   await open(p,'stage');await p.fill('#title','搭台准备');await submit();
   assert.deepEqual((await snapshot(p)).plan.items,[{...stage,title:'搭台准备'},lamp,key]);
   await press('Control+z');
@@ -155,29 +157,29 @@ async function preview(p,load){
   }
   await shift();await press('Escape');assert.deepEqual(await snapshot(p),reverted);
   await shift();await submit();
-  const shifted=[{...stage,a:start+3,b:start+7},{...lamp,a:start+5},key];
+  const shifted=[{...stage,a:start+3,b:start+7},{...lamp,...at(start+5)},key];
   assert.deepEqual((await snapshot(p)).plan.items,shifted);
   await press('Control+z');assert.deepEqual(await snapshot(p),reverted);
   await press('Control+Shift+z');assert.deepEqual((await snapshot(p)).plan.items,shifted);
   await press('Control+z');
-  // 整体移动再修改工期，卡片必须撤回旧预览，提交也不再移动跟随节点。
+  // 整体移动再修改工期，卡片必须撤回旧预览，提交也不再移动跟随项。
   await shift();await p.fill('#to',iso(start+8));
   assert.doesNotMatch(await linked('lamp'),/03\/06/);
   const resized=await p.innerText('#moveImpact');
-  assert.match(resized,/节点日期不变/);assert.match(resized,/新增工期外\s*2/);
+  assert.match(resized,/子任务日期不变/);assert.match(resized,/新增工期外\s*2/);
   await submit();
   assert.deepEqual((await snapshot(p)).plan,{...plan,items:[{...stage,a:start+3,b:start+8},lamp,key]});
 
-  await load([stage,{...lamp,a:Date.UTC(9999,11,31)/86400000}]);
+  await load([stage,{...lamp,...at(Date.UTC(9999,11,31)/86400000)}]);
   const before=await snapshot(p);
   await open(p,'stage');await p.fill('#from',iso(start+1));await p.fill('#to',iso(start+5));await submit();
   assert.ok(await p.isVisible('#edit'));
   assert.match(await p.innerText('#edit .error'),/彩排/);
   await press('Escape');assert.deepEqual(await snapshot(p),before);
 
-  // 「未来七天」按预计日期统计。今天起第七天的节点随任务再移一天会被筛掉。
+  // 「未来七天」按预计日期统计。今天起第七天的子任务再移一天会被筛掉。
   await p.clock.setFixedTime(new Date(await p.evaluate(()=>new Date(2027,2,1,12).getTime())));
-  await load([{...stage,b:start+6},{...lamp,a:start+6}]);
+  await load([{...stage,b:start+6},{...lamp,...at(start+6)}]);
   await p.click('#filter');await p.click('#filterOptions [data-act=week]');
   for(const offset of [1,0]){
     await open(p,'stage');
@@ -189,8 +191,8 @@ async function preview(p,load){
 }
 
 async function history(p,load){
-  const node={id:'lamp',p:'p1',title:'试灯',status:'未开始',a:start+3,parent:'stage',follow:true,note:'跟随任务'};
-  const fixed={...node,id:'key',title:'领钥匙',a:start,follow:false,critical:true,note:'日期固定'};
+  const node={id:'lamp',p:'p1',title:'试灯',status:'未开始',...at(start+3),parent:'stage',follow:true,note:'跟随任务'};
+  const fixed={...node,id:'key',title:'领钥匙',...at(start),follow:false,critical:true,note:'日期固定'};
   const expected=await load([task('stage','p1',2),node,fixed,task('backup','p1',10)]);
   const plans=[];
   async function check(state){
@@ -202,10 +204,10 @@ async function history(p,load){
   await check();
   let previous='backup';
   for(let i=0;i<20;i++){
-    // 每轮平移原任务、复制任务及两个节点、调整列顺序，再删掉上一轮的副本。
+    // 每轮平移原任务、复制任务及两个子任务、调整列顺序，再删掉上一轮的副本。
     const [stage,lamp,key]=expected.items;
-    stage.a++;stage.b++;lamp.a++;
-    // 换项目时两个节点都应转移，固定节点的日期仍然不变。
+    stage.a++;stage.b++;lamp.a++;lamp.b++;
+    // 换项目时两个子任务都应转移，固定项的日期仍然不变。
     if(i%5===0)stage.p=lamp.p=key.p=stage.p==='p1'?'p3':'p1';
     await move(p,stage.id,stage.a,stage.p);await check();
     await p.press('.period[data-key=stage]','Control+d');
@@ -236,6 +238,14 @@ async function history(p,load){
         (undo?'撤销':'重做')+'第 '+n+' 次');
     }
   }
+  // 第 81 次实际编辑应只淘汰最早的一步。
+  await open(p,'stage');await p.fill('#note','第 81 次编辑');await p.keyboard.press('Control+Enter');
+  const final=await snapshot(p);
+  assert.equal(final.plan.items[0].note,'第 81 次编辑');
+  for(let i=0;i<80;i++)await p.keyboard.press('Control+z');
+  assert.deepEqual(await snapshot(p),{plan:plans[1],dirty:true,guarded:true,undo:false,redo:true});
+  for(let i=0;i<80;i++)await p.keyboard.press('Control+Shift+z');
+  assert.deepEqual(await snapshot(p),final);
 }
 
 async function segments(p,load){
@@ -318,12 +328,12 @@ async function test(channel){
       return data.plan;
     }
     await importHistory(p,load);
-    await quickNodes(p,load);
+    await quickSubtasks(p,load);
     await preview(p,load);
     await history(p,load);
     await segments(p,load);
     assert.deepEqual(errors,[]);
-    console.log(channel,'通过导入保护与视图恢复、快捷添加节点、旧字段保留、改期预览、80 步混合编辑、完整撤销重做、保存状态、分段保持与重新定位检查');
+    console.log(channel,'通过导入保护与视图恢复、快捷添加子任务、可选字段保留、改期预览、80 步历史上限、完整撤销重做、保存状态、分段保持与重新定位检查');
   }finally{await browser.close()}
 }
 (async()=>{

@@ -9,7 +9,7 @@ const day=d=>start+d-1,iso=d=>new Date(day(d)*86400000).toISOString().slice(0,10
 const projects=[{id:'p1',name:'舞台工程'},{id:'p2',name:'灯光工程'}];
 const stage={id:'stage',p:'p1',title:'舞台搭建',status:'进行中',a:day(1),b:day(14)};
 const tune={id:'tune',p:'p2',title:'灯光调试',status:'未开始',a:day(8),b:day(13),note:'私密备注'};
-const lamp={id:'lamp',p:'p2',title:'首次试灯',status:'未开始',parent:'tune',a:day(9),follow:false};
+const lamp={id:'lamp',p:'p2',title:'首次试灯',status:'未开始',parent:'tune',a:day(9),b:day(9),follow:false};
 const items=[stage,tune,lamp],view={start,span:17,months:0};
 const arrow={id:'one',from:'stage',day:day(5),to:'tune'},second={...arrow,id:'two',to:'lamp'};
 const plan={projects,items,view,arrows:[arrow,second]};
@@ -32,8 +32,8 @@ async function edit(p,id,a,b){
   if(b)await p.fill('#to',iso(b));
 }
 async function creation(p,show){
-  const legacy={projects,items,view};
-  await show(file(legacy));
+  const initial={projects,items,view};
+  await show(file(initial));
   const r=await p.locator('.period[data-key=stage]').boundingBox();
   const x=r.x+8,y=r.y+r.height*4.5/14;
   const add=async()=>{
@@ -44,12 +44,12 @@ async function creation(p,show){
   };
   await add();await p.selectOption('#arrowTarget','lamp');await esc(p);
   await add();await p.mouse.click(8,8);
-  assert.ok(await p.isDisabled('#undo'));assert.deepEqual(await snapshot(p),legacy);
+  assert.ok(await p.isDisabled('#undo'));assert.deepEqual(await snapshot(p),initial);
   await add();assert.match(await p.innerText('#arrowPreview'),/03-05.*舞台搭建.*灯光工程.*灯光调试.*整项任务/s);
   await submit(p);
   await add();assert.ok(await p.isDisabled('#arrowForm [type=submit]'));
   await p.selectOption('#arrowTarget','lamp');
-  assert.match(await p.innerText('#arrowPreview'),/首次试灯.*节点.*03-09/s);
+  assert.match(await p.innerText('#arrowPreview'),/首次试灯.*单日子任务.*03-09/s);
   await submit(p);assert.equal(await count(p),2);
   const created=await snapshot(p),[one,two]=created.arrows;
   assert.deepEqual(created,{...plan,arrows:[{...arrow,id:one.id},{...second,id:two.id}]});
@@ -88,7 +88,7 @@ async function movement(p,show){
   assert.deepEqual((await snapshot(p)).arrows,plan.arrows);
   await edit(p,'lamp',7);await submit(p);
   const tips=await p.locator('.arrow .tip').evaluateAll(paths=>paths.map(el=>el.getBoundingClientRect().y));
-  assert.ok(Math.abs(tips[0]-tips[1])>10,'同日的整项任务和节点应能分辨');
+  assert.ok(Math.abs(tips[0]-tips[1])>10,'同日的主任务和单日子任务应能分辨');
   // 主任务移动时也预警跟随子任务的固定起点。Esc 撤回预览，松手再整体撤销。
   const child={...stage,id:'audio',parent:'stage',title:'音响安装',a:day(4),b:day(7)};
   const childPlan={...plan,items:[...items,child],arrows:[{...arrow,from:'audio'}]};
@@ -149,7 +149,7 @@ async function changes(p,show){
   await open(p);assert.doesNotMatch(await p.innerText('#arrows'),/新灯光组|灯光调试|首次试灯/);await esc(p);
   await show(html);await p.click('#importPlan');
   const select=text=>p.setInputFiles('#importFile',{name:'灯光.html',mimeType:'text/html',buffer:Buffer.from(text)});
-  for(const a of [{...arrow,from:'lamp'},{...arrow,to:'stage'},{...arrow,to:'missing'},{...arrow,day:1.5},{...arrow,id:'p1'}]){
+  for(const a of [{...arrow,from:'missing'},{...arrow,to:'stage'},{...arrow,to:'missing'},{...arrow,day:1.5},{...arrow,id:'p1'}]){
     await select(file({...plan,arrows:[a]}));await p.waitForSelector('#importError:not(:empty)');
     assert.match(await p.innerText('#importError'),/箭头/);assert.ok(await p.isDisabled('#importApply'));
   }
@@ -207,7 +207,22 @@ async function sharing(p,show){
   await act(p,'custom');await p.fill('#shareStart',iso(6));
   assert.equal((await pages())[0].wires,0);await esc(p);
   await p.click('#filter');await act(p,'doing');await p.click('#exportPlan');await isolated();
-  const remote={...plan,items:[stage,{...tune,a:day(30),b:day(35)},{...lamp,a:day(32)}],view:{...view,span:46}};
+  // 任务缩到一天后，固定起点不变。重新打开和导出仍保留两条箭头及原起点日。
+  await show(file(plan));
+  await edit(p,'stage',6,6);await submit(p);
+  const shortened=await copy(p);await show(shortened);
+  assert.ok(await p.isVisible('.point[data-key=stage]'));
+  assert.equal(await p.locator('.arrow.outside').count(),2);
+  assert.deepEqual((await snapshot(p)).arrows,plan.arrows);
+  await p.click('#exportPlan');
+  const [oneDay]=await pages();
+  assert.equal(oneDay.wires,2);
+  assert.match(oneDay.body,/舞台搭建.*03\/05 工期外 → T01、N02/);
+  await act(p,'custom');await p.fill('#shareStart',iso(6));
+  const [trimmed]=await pages();
+  assert.equal(trimmed.wires,0);
+  assert.doesNotMatch(trimmed.body,/03\/05|→|←|箭头/);
+  const remote={...plan,items:[stage,{...tune,a:day(30),b:day(35)},{...lamp,a:day(32),b:day(32)}],view:{...view,span:46}};
   await show(file(remote));await p.click('#exportPlan');
   const result=await pages();
   assert.equal(result.length,2);
@@ -229,7 +244,7 @@ async function readOnly(p){
   fs.writeFileSync(name,content);
   try{
     await p.goto(pathToFileURL(name).href);await p.click('#closeChoice');
-    await open(p);assert.match(await p.innerText('#arrows'),/整项任务.*灯光调试.*节点.*首次试灯/s);
+    await open(p);assert.match(await p.innerText('#arrows'),/整项任务.*灯光调试.*单日子任务.*首次试灯/s);
     assert.equal(await p.locator('#arrows button').count(),0);await esc(p);
     const r=await p.locator('.period[data-key=stage]').boundingBox();
     await p.mouse.click(r.x+90,r.y+r.height*4.5/14);

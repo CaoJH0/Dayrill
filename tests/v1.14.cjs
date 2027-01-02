@@ -11,18 +11,19 @@ const projects=[{id:'p1',name:'剧场'},{id:'p2',name:'展厅'}];
 const stage={id:'stage',p:'p1',title:'舞台搭建',status:'进行中',a:day(1),b:day(14)};
 const lights={...stage,id:'lights',title:'灯光安装',parent:'stage',a:day(5),b:day(8),note:'核对灯位'};
 const sound={...lights,id:'sound',title:'音响调试',a:day(6),b:day(10),follow:false};
-const lamp={id:'lamp',p:'p1',title:'试灯',parent:'lights',status:'已完成',a:day(7),critical:true};
-const fixed={...lamp,id:'fixed',title:'送货',follow:false,a:day(5)};
-const soundCheck={...lamp,id:'test',title:'试音',parent:'sound',follow:true};
-const direct={...lamp,id:'direct',title:'进场',parent:'stage',a:day(2)};
-const group=[lamp,stage,lights,sound,fixed,soundCheck,direct]; // 特意让节点早于其所属的子任务。
+const at=d=>({a:day(d),b:day(d)});
+const lamp={id:'lamp',p:'p1',title:'试灯',parent:'stage',status:'已完成',...at(7),critical:true};
+const fixed={...lamp,id:'fixed',title:'送货',follow:false,...at(1)};
+const soundCheck={...lamp,id:'test',title:'试音',follow:false,...at(6)};
+const direct={...lamp,id:'direct',title:'进场',...at(2)};
+const group=[lamp,stage,lights,sound,fixed,soundCheck,direct]; // 特意让子任务排在主任务之前。
 const period=id=>'.period[data-key="'+id+'"]';
 const open=(p,id)=>p.press(period(id),'Enter');
 const act=(p,id)=>p.click('#pop [data-act="'+id+'"]:visible');
 const undo=p=>p.keyboard.press('Control+z');
 const redo=p=>p.keyboard.press('Control+Shift+z');
 const submit=p=>p.keyboard.press('Control+Enter');
-const shift=(o,n)=>({...o,a:o.a+n,...(o.b==null?{}:{b:o.b+n})});
+const shift=(o,n)=>({...o,a:o.a+n,b:o.b+n});
 const moveGroup=(items,ids,n)=>items.map(o=>ids.includes(o.id)?shift(o,n):o);
 async function edit(p,id,a,b){
   await open(p,id);await p.fill('#from',iso(a));await p.fill('#to',iso(b));
@@ -43,31 +44,40 @@ async function creation(p,load){
     if(shiftKey){
       await p.keyboard.down('Shift');await p.mouse.click(x,y);await p.keyboard.up('Shift');
     }else await p.click('#quickNode');
-    assert.equal(await p.getAttribute('#pop','aria-label'),'新建关联节点');
-    await act(p,'task');
     assert.equal(await p.getAttribute('#pop','aria-label'),'新建子任务');
+    assert.equal(await p.locator('#pop :is([data-act=task],[data-act=node])').count(),0);
     assert.equal(await p.inputValue('#association'),'stage');
     assert.equal(await p.inputValue('#from'),iso(5));
-    assert.ok(await p.isChecked('#follow')&&await p.isHidden('#critical'));
-    await p.fill('#title','灯光安装');await p.fill('#to',iso(8));await submit(p);
+    assert.ok(await p.isChecked('#follow')&&await p.isVisible('#critical'));
+    await p.fill('#title','灯光安装');await p.fill('#to',iso(8));
+    assert.ok(await p.isHidden('#critical'));await submit(p);
     const added=await snapshot(p),child=added[1];
     assert.deepEqual(added,[stage,{...lights,id:child.id,follow:true,note:'',status:'未开始'}]);
     await undo(p);assert.deepEqual(await snapshot(p),[stage]);await redo(p);
-    await open(p,child.id);assert.ok(await p.isHidden('[data-act=subtask]'));
-    await act(p,'add');assert.equal(await p.inputValue('#association'),child.id);
-    assert.ok(await p.isHidden('#pop [data-act=task]'));
-    await p.fill('#title','新节点');await submit(p);
-    assert.equal((await snapshot(p))[2].parent,child.id);
+    const line=p.locator(period(child.id));
+    await line.hover();assert.ok(await p.isHidden('#quickNode'));
+    await line.click({modifiers:['Shift']});
+    assert.equal(await p.getAttribute('#pop','aria-label'),'编辑子任务');
+    assert.ok(await p.isHidden('#linked')&&await p.isHidden('[data-act=subtask]'));
+    await p.keyboard.press('Escape');assert.deepEqual(await snapshot(p),added);
+    await open(p,'stage');await act(p,'subtask');
+    assert.equal(await p.inputValue('#association'),'stage');
+    assert.equal(await p.inputValue('#owner'),'p1');
+    assert.equal(await p.inputValue('#to'),'');
+    assert.equal(await p.locator('#association option[value="'+child.id+'"]').count(),0);
+    await p.fill('#title','新子任务');await submit(p);
+    const created=(await snapshot(p))[2];assert.equal(created.a,created.b);assert.equal(created.parent,'stage');
   }
-  // 只给已存在的任务换归属，不更改其日期和原节点。项目切换后不得关联到原项目。
+  // 主任务已有子任务时不能再归属于其他任务。无子任务的安排可修改归属。
   const {parent,...solo}=lights;
   const other={...stage,p:'p2',id:'other'};
   await load([stage,solo,lamp,other]);
+  await open(p,'stage');assert.ok(await p.isHidden('#association'));await p.keyboard.press('Escape');
   await open(p,'lights');await p.selectOption('#association','stage');await p.uncheck('#follow');await submit(p);
   assert.deepEqual(await snapshot(p),[stage,{...lights,follow:false},lamp,other]);
   await open(p,'lights');await p.selectOption('#association','');await submit(p);
   await edit(p,'stage',3,16);await submit(p);
-  assert.deepEqual(await snapshot(p),[shift(stage,2),solo,lamp,other]);
+  assert.deepEqual(await snapshot(p),[shift(stage,2),solo,shift(lamp,2),other]);
   await open(p,'stage');await act(p,'subtask');await p.keyboard.press('Escape');
   await undo(p);assert.deepEqual(await snapshot(p),[stage,solo,lamp,other]);
 }
@@ -76,7 +86,8 @@ async function movement(p,load){
   await load(group);
   const moved=moveGroup(group,['stage','lights','lamp','direct'],2);
   await edit(p,'stage',3,16);
-  assert.match(await p.innerText('#moveImpact'),/随任务移动 3.*日期固定 2/s);
+  assert.match(await p.innerText('#moveImpact'),/随任务移动 3.*日期固定 3/s);
+  assert.equal(await p.locator('#linked [data-open]').count(),group.length-1);
   assert.match(await p.innerText('#linked [data-open=lights]'),/03\/05–03\/08 → 03\/07–03\/10/);
   assert.match(await p.innerText('#linked [data-open=fixed]'),/工期外/);
   assert.doesNotMatch(await p.innerText('#linked [data-open=test]'),/→/);
@@ -94,7 +105,7 @@ async function movement(p,load){
     const x=r.x+8,y=startY+laneStep*(id==='stage'?3.5:5.5);
     await p.mouse.move(x,y);await p.mouse.down();await p.mouse.move(x,y+laneStep*2,{steps:5});
     await p.mouse.up();
-    assert.deepEqual(await snapshot(p),id==='stage'?moved:moveGroup(group,['lights','lamp'],2));
+    assert.deepEqual(await snapshot(p),id==='stage'?moved:moveGroup(group,['lights'],2));
     await undo(p);
   }
   const grip=await p.locator(period('lights')+' .grip[data-edge=b]').boundingBox();
@@ -107,8 +118,8 @@ async function movement(p,load){
   await undo(p);await open(p,'lights');await p.selectOption('#owner','p2');await submit(p);
   const transferred=await snapshot(p);
   assert.equal(transferred[2].parent,undefined);assert.equal(transferred[2].p,'p2');
-  assert.equal(transferred[0].p,'p2');assert.equal(transferred[0].parent,'lights');
-  // 只要后代中的一个结束日越界，整次改期都不生效。
+  assert.deepEqual(transferred[0],lamp);assert.ok(!('follow' in transferred[2]));
+  // 只要子任务中的一个结束日越界，整次改期都不生效。
   await load([stage,{...lights,b:Date.UTC(9999,11,31)/86400000}]);
   await edit(p,'stage',2,15);await submit(p);
   assert.match(await p.innerText('#edit .error'),/灯光安装.*范围/);
@@ -122,33 +133,28 @@ async function duplicateAndDelete(p,load){
   assert.deepEqual(result.slice(0,group.length),group);
   assert.equal(copy.length,group.length);
   assert.equal(new Set(result.map(o=>o.id)).size,result.length);
-  const copied=original=>copy.find(o=>o.title===original.title);
-  assert.equal(copied(lights).parent,copy[0].id);
-  assert.equal(copied(sound).parent,copy[0].id);
-  assert.equal(copied(soundCheck).parent,copied(sound).id);
-  assert.equal(copied(lamp).parent,copied(lights).id);
-  assert.equal(copied(lamp).a,day(9));assert.equal(copied(fixed).a,day(5));
+  for(const o of group.filter(o=>o.parent)){
+    const copied=copy.find(c=>c.title===o.title);
+    assert.deepEqual(copied,{...shift(o,o.follow===false?0:2),parent:copy[0].id,id:copied.id});
+  }
   await undo(p);assert.deepEqual(await snapshot(p),group);
   await p.press(period('lights'),'Control+d');
   const single=(await snapshot(p)).slice(group.length);
-  assert.equal(single.length,3);assert.equal(single[0].parent,'stage');
-  assert.ok(single.slice(1).every(o=>o.parent===single[0].id));
+  assert.deepEqual(single,[{...lights,id:single[0].id,title:lights.title+' · 副本'}]);
   await undo(p);
-  for(const id of ['stage','lights'])for(const choice of ['keep','remove']){
+  for(const [id,choice] of [['stage','keep'],['stage','remove'],['lights','remove']]){
     await open(p,id);await act(p,'delete');await act(p,choice);
     const items=await snapshot(p);
     if(choice==='keep'){
-      assert.equal(items.length,group.length-1);assert.ok(items.every(o=>o.parent!==id));
-      if(id==='stage')assert.equal(items.find(o=>o.id==='lamp').parent,'lights');
-      else assert.ok(!('follow' in items.find(o=>o.id==='fixed')));
-    }else assert.deepEqual(items,id==='stage'?[]:[stage,sound,soundCheck,direct]);
+      assert.deepEqual(items,group.filter(o=>o!==stage).map(({parent,follow,...rest})=>rest));
+    }else assert.deepEqual(items,id==='stage'?[]:group.filter(o=>o!==lights));
     await undo(p);assert.deepEqual(await snapshot(p),group);
     await redo(p);assert.deepEqual(await snapshot(p),items);await undo(p);
   }
 }
 
 async function branchGeometry(p,load){
-  // 子任务在主线上延长关联节点的空心圆。只在有冲突的日期才让出位置。
+  // 多日子任务与单日子任务共享主线，日期冲突时才让出位置。
   const left=id=>p.locator(period(id)).evaluate(el=>parseFloat(el.style.left));
   const spacing=async id=>(await left(id))-(await left('stage'));
   const point=id=>p.locator('.point[data-key="'+id+'"]');
@@ -156,10 +162,11 @@ async function branchGeometry(p,load){
   const original=await p.locator(period('lights')).boundingBox();
   assert.equal(await spacing('lights'),0);
   assert.ok(await spacing('sound')>=14);
-  const latePin={...direct,id:'latePin',a:day(14),critical:false};
+  const latePin={...direct,id:'latePin',...at(14),critical:false};
   await load([stage,lights,lamp,sound,direct,latePin]);
-  assert.deepEqual(await p.locator(period('lights')).boundingBox(),original);
-  // 主任务最后的节点不能与先发生的子任务节点合并。
+  const shifted=await p.locator(period('lights')).boundingBox();
+  assert.ok(shifted.x>original.x);assert.equal(shifted.y,original.y);assert.equal(shifted.height,original.height);
+  // 不同日期且间距充足的单日子任务不能被合并。
   assert.equal(await p.locator('.point').count(),3);
   const marker=await point('lamp').boundingBox(),later=await point('latePin').boundingBox();
   const mainBox=await p.locator(period('stage')).boundingBox(),step=mainBox.height/14;
@@ -174,19 +181,20 @@ async function branchGeometry(p,load){
   const ring=await style(point('latePin'),'::after');
   assert.deepEqual(await style(p.locator(period('lights')),'::before'),ring);
   assert.equal(ring[1],'2px');assert.equal(ring[3],'rgb(255, 255, 255)');
-  await p.mouse.click(original.x+8,mainBox.y+5.5*step);
+  await p.mouse.click(shifted.x+8,mainBox.y+5.5*step);
   assert.equal(await p.inputValue('#title'),lights.title);
   await p.keyboard.press('Escape');
   await p.click('.tag[data-key=stage]');
   assert.equal(await p.inputValue('#title'),stage.title);
   await p.keyboard.press('Escape');
-  const sameDay={...direct,a:lights.a};
-  await load([stage,lights,lamp,sameDay,fixed,sound]);
-  assert.ok(await spacing('lights')>=20);
-  const first=await point('fixed').boundingBox(),main=await point('direct').boundingBox();
-  assert.ok(first.x>=main.x+main.width&&Math.abs(first.y-main.y)<1);
+  const sameDay={...direct,...at(5)};
+  await load([stage,lights,lamp,sameDay,{...fixed,...at(5)},sound]);
+  assert.ok(await spacing('lights')>=14);
+  const merged=p.locator('.point.group');
+  assert.equal(await merged.innerText(),'2');
   for(const o of [fixed,sameDay]){
-    await point(o.id).click();assert.equal(await p.inputValue('#association'),o.parent);
+    await merged.click();await p.click('#pop [data-open="'+o.id+'"]');
+    assert.equal(await p.inputValue('#association'),o.parent);
     await p.keyboard.press('Escape');
   }
   // 共用起止日时，第一项留在主线上，另一项错开，各自的手柄都能选中。
@@ -225,9 +233,9 @@ async function displayAndImport(p,load,show){
     const rings=await p.locator('.period.branch').evaluateAll(buttons=>buttons.map(b=>({
       x:b.style.left,h:parseFloat(b.style.height),id:b.dataset.key,w:getComputedStyle(b,'::before').width
     })));
-    assert.equal(rings.length,4);
+    assert.equal(rings.length,3);
     assert.notEqual(rings.find(c=>c.id==='lights').x,rings.find(c=>c.id==='sound').x);
-    assert.equal(rings.find(c=>c.id==='short').h,10);
+    assert.ok(await p.isVisible('.point.in[data-key=short]'));
     assert.ok(rings.every(c=>c.w==='10px'&&c.h>0));
   }
   const early=p.locator(period('early'));
@@ -248,7 +256,7 @@ async function displayAndImport(p,load,show){
   await show(html);await p.click('#importPlan');
   await p.setInputFiles('#importFile',{name:'艺术节.html',mimeType:'text/html',buffer:Buffer.from(htmlCopy)});
   await p.waitForSelector('#importPreview');await p.locator('#importProjects summary').first().click();
-  await p.waitForSelector('#importProjects article');assert.match(await p.innerText('#importProjects'),/子任务.*所属任务.*舞台搭建/s);
+  await p.waitForSelector('#importProjects article');assert.match(await p.innerText('#importProjects'),/子任务.*所属主任务.*舞台搭建/s);
   await p.click('#importApply');assert.deepEqual(await snapshot(p),items);
   await undo(p);assert.deepEqual(await snapshot(p),[]);await redo(p);
   assert.deepEqual(await snapshot(p),items);
