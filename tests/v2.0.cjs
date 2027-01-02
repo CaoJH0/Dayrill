@@ -147,8 +147,35 @@ async function test(channel){
     await open('child');await p.fill('#to',iso(10));await submit();assert.equal(await shape('child').count(),0);
     await undo();await undo();await matches('child','.point.in');await matches('solo','.point');
 
+    // 已完成的第一项不能盖住同日其他安排的逾期提示。
+    await show(plan([{...solo,id:'first',status:'已完成'},solo]),9);
+    assert.match(await p.innerText('.tag.multi'),/含逾期/);
+
+    // 跳转到闰日，单击新建和拉伸跨月使用相同的日序号。
+    await show(plan([]));
+    await p.click('#range');await p.fill('#target','2028-02-29');await submit();await settle();
+    const leap=Date.UTC(2028,1,29)/86400000;
+    const view=record(await download()).plan.view;
+    const lane=await p.locator('.lane').first().boundingBox();
+    await p.mouse.click(lane.x+50,lane.y+12+(leap-view.start+.5)*(lane.height-24)/view.span);
+    assert.equal(await p.inputValue('#from'),'2028-02-29');
+    await p.fill('#title','闰日复核');await submit();
+    const created=record(await download()).plan.items[0];
+    assert.equal(created.a,leap);assert.equal(created.b,leap);
+    await drag(created.id,'b',1);
+    const extended=record(await download()).plan.items[0];
+    assert.equal(extended.id,created.id);assert.equal(extended.b,leap+1);
+
     // 缩小视图，仍能命中单日及两日安排的中部和两端，跨月取消不得改变视图。
     await p.setViewportSize({width:320,height:760});
+    const pair=[{...host,...dates(8,9)},{...child,...dates(8,9)}];
+    const compact={start:day(-36),span:90,months:0};
+    for(const second of [pair[1],child,{...solo,...dates(10)}]){
+      await show(plan([pair[0],second],[],compact));
+      for(const id of ['host',second.id]){
+        for(const edge of ['a','b',''])await drag(id,edge,edge==='a'?-1:1,true);
+      }
+    }
     const small=plan([solo],[],{start:day(-36),span:90,months:0});
     await show(small);
     const range=await p.getAttribute('#range','title');

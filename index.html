@@ -184,6 +184,7 @@ input.editname{border:1px solid #508e7b;border-radius:7px;flex:1;min-width:0;pad
 .hit:hover:not(:disabled){background:transparent}
 .hit:focus-visible{outline-offset:2px}
 .period{width:16px;margin-left:-8px;z-index:1;cursor:grab}
+.period.branch{z-index:3}
 .tag.child{font-weight:500;gap:10px}
 .tag.child time{font:12px/1.4 var(--mono);flex:none;color:var(--muted)}
 .tag.child.on .title{color:var(--orange);text-decoration-color:#edbda9}
@@ -193,6 +194,9 @@ input.editname{border:1px solid #508e7b;border-radius:7px;flex:1;min-width:0;pad
 .period:is(.branch,.trunk) .grip{width:14px}
 .grip[data-edge="a"]{top:min(-3px,calc(50% - 15px))}
 .grip[data-edge="b"]{bottom:min(-3px,calc(50% - 15px))}
+.point .grip{height:8px}
+.point .grip[data-edge="a"]{top:-2px}
+.point .grip[data-edge="b"]{bottom:-2px}
 .hit:is(.on,:focus-visible) .grip:after{content:"";position:absolute;inset:2px auto auto 50%;transform:translateX(-50%);width:8px;height:6px;background:white;border:2px solid var(--accent);border-radius:5px}
 :is(.point,.branch) .grip:after{border-color:var(--orange)!important}
 .hit .grip:hover:after{background:currentColor}
@@ -1172,13 +1176,13 @@ function indexItems(items){
   for(const nodes of children.values())nodes.sort((a,b)=>a.a-b.a);
 }
 // 多日子任务遇到同一天的单日子任务或另一条任务线时错开。
-function placeBranches(branches,nodes){
+function placeBranches(branches,nodes,gap=0){
   const tracks=[-Infinity];
   let pin=0;
   for(const c of branches.sort((l,r)=>l.a-r.a||r.b-l.b)){
-    while(pin<nodes.length&&nodes[pin].a<c.a)pin++;
-    let i=pin<nodes.length&&nodes[pin].a<=c.b?1:0;
-    while(i<tracks.length&&tracks[i]>=c.a)i++;
+    while(pin<nodes.length&&nodes[pin].a<c.a-gap)pin++;
+    let i=pin<nodes.length&&nodes[pin].a<=c.b+gap?1:0;
+    while(i<tracks.length&&tracks[i]>=c.a-gap)i++;
     c.depth=i;
     tracks[i]=c.b;
   }
@@ -1206,8 +1210,10 @@ function arrange(p,changes){
     }
     if(b<Math.floor(start+1e-6)||a>=Math.ceil(start+span-1e-6))continue;
     if(changes)nodes.sort((l,r)=>l.a-r.a);
-    const levels=placeBranches(branches,nodes);
-    const shift=o.a===o.b&&(nodes.length||branches.length)?21:0;
+    // 缩小时提前为相邻手柄留出空间，避免子任务盖住主线的拖动区域。
+    const levels=placeBranches(branches,nodes,Math.floor(20/step));
+    const shift=(nodes.length||branches.length)&&(o.a===o.b||step<20||
+      branches.some(c=>c.a<=o.a&&c.b>=o.b||duration(c)>=duration(o)/2))?21:0;
     for(const c of branches)c.offset=shift+c.depth*branchGap;
     slots.push({o,a,b,nodes,groups:clusters(nodes),branches,shift,reach:shift+levels*branchGap});
   }
@@ -1215,10 +1221,12 @@ function arrange(p,changes){
   slots.sort((a,b)=>a.a-b.a||b.b-a.b);
   let ends=[],set=[],max=1;
   for(const entry of slots){
-    if(ends.every(end=>end<entry.a)){ends=[];set=[]}
-    let k=ends.findIndex(end=>end<entry.a);
+    const margin=entry.o&&entry.o.a!==entry.o.b?0:Math.max(0,24/step-.5);
+    const first=entry.a-margin;
+    if(ends.every(end=>end<first)){ends=[];set=[]}
+    let k=ends.findIndex(end=>end<first);
     if(k<0)k=ends.length;
-    ends[k]=entry.b;entry.slot=k;entry.set=set;set.push(entry);set.n=ends.length;
+    ends[k]=entry.b+margin;entry.slot=k;entry.set=set;set.push(entry);set.n=ends.length;
     max=Math.max(max,ends.length);
   }
   return {p,slots,max,count:items.length};
@@ -1361,10 +1369,10 @@ function drawLane({p,slots,folded},width){
     labels.push({x:textX,w,y,arr:group,beyond,name:item.title+(multi?' 等':''),kind:multi?'multi':(item.parent?'':'solo')});
   }
   for(const l of placeLabels(labels)){
-    const o=l.arr[0],flag=late(o),bundle=l.bundle;
-    const badge=bundle?'<span class="count'+(l.arr.some(late)?' overdue':'')+'">+'+(l.arr.length-1)+'</span>':
+    const o=l.arr[0],flag=l.arr.length>1?l.arr.some(late):late(o),bundle=l.bundle;
+    const badge=bundle?'<span class="count'+(flag?' overdue':'')+'">+'+(l.arr.length-1)+'</span>':
       (l.beyond?'<span class="late">工期外</span>':'')+
-      (flag?(l.w>110?lateTag(o):'<span class="late">+'+flag+'天</span>'):
+      (flag?(l.arr.length>1?'<span class="late">含逾期</span>':l.w>110?lateTag(o):'<span class="late">+'+flag+'天</span>'):
       l.kind==='child'&&l.w>o.title.length*17+104?'<time>'+shortDate(o.a)+(o.a===o.b?'':' – '+shortDate(o.b))+'</time>':'');
     const cls=(bundle?'multi bundle':l.kind)+(l.arr.every(t=>t.status==='已完成')?' done':'')+(l.w<97?' tight':'')+(drag?.id===o.id?' moving':'');
     const key=l.arr.map(node=>node.id).join(',');
@@ -1576,7 +1584,7 @@ function showHint(el,e){
     (nodes.length?'<div class="divide"><div class="subhead">子任务 · '+nodes.length+'</div>'+listPreview(nodes)+'</div>':'');
   hint.innerHTML=(quick?'<div id="nodePreview"><b class="clip">'+esc(quick.label)+'</b><small>Shift + 单击或点「＋」添加子任务</small></div>':'')+
     '<div class="header">'+sub+(arr.length===1?'<div class="labels"><span class="pill">'+esc(o.status)+'</span>'+lateTag(o)+'</div>':'')+'</div>'+
-    body+(parent?'<div class="divide meta">所属任务　'+esc(parent.title)+(arr.length===1?'<div class="minor">'+(o.follow===false?'日期固定':'跟随任务移动')+(outside(o,parent)?' · 工期外':'')+'</div>':'')+'</div>':'');
+    body+(parent?'<div class="divide meta">所属主任务　'+esc(parent.title)+(arr.length===1?'<div class="minor">'+(o.follow===false?'日期固定':'跟随主任务移动')+(outside(o,parent)?' · 工期外':'')+'</div>':'')+'</div>':'');
   hoverKey=key;hint.hidden=false;
   positionHint(el,e);glow(key);
 }
@@ -1605,14 +1613,14 @@ function lineDay(item,y){
 }
 function previewQuick(el,e){
   const item=find(el.dataset.key),day=lineDay(item,e.clientY);
-  if(quick?.day===day&&step<=16)return;
+  if(quick?.el===el&&quick.day===day&&step<=16)return;
   const r=el.getBoundingClientRect(),left=r.right+36>scroller.getBoundingClientRect().right;
   const y=dayY(day),pointer=e.clientY-plot.getBoundingClientRect().top;
   const center=clamp(clamp(y,pointer-6,pointer+6),15,viewH-15);
   const label=md(day)+' · '+item.title;
   quick={el,item,day,label};
   showGuide(day);
-  if(quickButton.parentElement!==el.parentElement)el.parentElement.append(quickButton);
+  if(quickButton.parentElement!==el.parentElement)el.parentElement.prepend(quickButton);
   // 横向经过分支时，先让指针到达相邻线，再显示快捷按钮。
   quickButton.hidden=hint.hidden&&el.matches('.trunk,.branch');
   quickButton.setAttribute('aria-label','添加子任务，'+label);
@@ -1621,6 +1629,7 @@ function previewQuick(el,e){
   quickButton.style.top=center+'px';
   quickButton.firstChild.style.top=(15+y-center)+'px';
   if(!hint.hidden){
+    if(!$('nodePreview'))return showHint(el,e);
     $('nodePreview').firstChild.textContent=label;
     positionHint(el,e);
   }
@@ -1643,7 +1652,10 @@ document.addEventListener('pointermove',e=>{
   if(el!==hoverTarget){
     hideHint();hoverTarget=el;glow(copyKey);hoverTimer=setTimeout(()=>showHint(el,{clientY:pointerY}),140);
   }
-  if(!readOnly&&el.matches('.period:not(.branch)'))previewQuick(el,e);
+  if(!readOnly&&el.matches('.period:not(.branch)')){
+    if(!e.target.closest('.grip'))previewQuick(el,e);
+    else if(quick){hideHint();glow(copyKey)}
+  }
 });
 document.addEventListener('focusin',e=>{
   copyKey=e.target.closest('.hit')?.dataset.key||'';
@@ -1904,7 +1916,7 @@ function editItem(source,place,fresh){
       '<div class="meta">'+esc(projectNames.get(source.p))+' · '+esc(source.status)+lateTag(source)+'</div>'+
       '<div class="meta">'+periodText(source)+(source.critical?' · 里程碑':'')+'</div>'+
       (source.note?'<div class="notes">'+esc(source.note)+'</div>':'')+
-      (owner?'<div class="divide">所属任务 · '+(source.follow===false?'日期固定':'跟随任务移动')+(outside(source,owner)?' · 工期外':'')+listRow(owner,true)+'</div>':'')+
+      (owner?'<div class="divide">所属主任务 · '+(source.follow===false?'日期固定':'跟随主任务移动')+(outside(source,owner)?' · 工期外':'')+listRow(owner,true)+'</div>':'')+
       (connected.length?'<div class="divide">'+groupTitle+' · '+connected.length+related()+'</div>':'')+arrowList(source),place,{key:source.id});
     return;
   }
@@ -2160,8 +2172,8 @@ function editProject(p,a){
         return;
       }
       if(k!=='delete'||!p||model.projects.length<2)return;
-      const items=model.items.filter(o=>o.p===p.id),n=items.filter(task).length;
-      const message='将同时删除 '+n+' 项任务和 '+(items.length-n)+' 个节点。可以使用 Ctrl + Z 撤销。';
+      const items=model.items.filter(o=>o.p===p.id);
+      const message='将同时删除 '+items.length+' 条安排。可以使用 Ctrl + Z 撤销。';
       const buttons='<span class="left"></span>'+action('cancel','取消')+action('confirm','确认删除','danger');
       showRemoval(p.name,message+removalNote(items),buttons,key=>{
         if(key!=='confirm')return;
@@ -3136,7 +3148,7 @@ function help(){
     '<p><b>搜索与筛选</b>　按 Ctrl + K 搜索名称和备注。用上下键选择，Home 和 End 跳到首条和末条，回车定位。连续查找后可点「返回查找前」恢复最初视图，点旁边的 × 留在当前位置。点击筛选条件旁的 × 清除筛选。</p>'+
     '<p><b>复制任务</b>　Ctrl + D 复制最近用鼠标指向或用键盘聚焦的任务。在卡片中点「复制」可带上刚填的内容及全部子任务，原任务保持不变。</p>'+
     '<p><b>密集排期</b>　名称旁的「+数字」表示此处还有其他安排。单击可逐项查看、编辑或放大这一段。任务线与节点仍按原日期显示。</p>'+
-    '<p><b>子任务</b>　在主任务线上按 Shift 单击或点「＋」，也可在主任务卡片中添加。结束日留空表示单日，显示空心圆；跨日显示空心长圆。只能选择同项目的主任务，关闭「跟随主任务移动」可固定日期。</p>'+
+    '<p><b>子任务</b>　在主任务线上按 Shift 单击或点「＋」，也可在主任务卡片中添加。结束日留空显示单日空心圆，跨日显示空心长圆。只能选择同项目的主任务，关闭「跟随主任务移动」可固定日期。</p>'+
     '<p><b>跨项目箭头</b>　在任务线上点选一天，点「添加箭头」，选择另一项目的整项任务或节点，核对后创建。箭头起点日期固定，超出工期时会提醒。任务目标无需选日期，节点目标随节点改期。点箭头或任一端的卡片可编辑、删除。点击卡片外部取消箭头草稿。导出只保留两端都入选且起点在范围内的箭头，跨页时按编号和页码互查。</p>'+
     '<p><b>调整日期</b>　拖动名称或图形中部平移，跟随的子任务一起移动。拖动上下端点只改开始日或结束日。独立节点拉长成为主任务，缩短至一天时若有子任务仍保留主线。子任务越出工期时会提示，Esc 取消改期。</p>'+
     '<p><b>里程碑与逾期</b>　独立节点和单日子任务可标为菱形里程碑，取消标记后才能拉长。所有未完成安排从结束日次日起显示逾期天数。</p>'+

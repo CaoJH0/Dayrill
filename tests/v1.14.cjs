@@ -221,6 +221,9 @@ async function branchGeometry(p,load){
   assert.deepEqual(await snapshot(p),[stage,{...lights,b:day(7)},both]);
 }
 
+// ResizeObserver 会在下一帧重建图列，等重绘后再量取当前元素。
+const afterLayout=p=>p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
+
 async function displayAndImport(p,load,show){
   const oneDay={...sound,id:'short',title:'彩排',a:day(13),b:day(13)};
   const february={...lights,id:'early',title:'跨月布展',note:'',a:day(0),b:day(2)};
@@ -230,6 +233,7 @@ async function displayAndImport(p,load,show){
   assert.deepEqual(await snapshot(p),items);
   for(const width of [320,1380]){
     await p.setViewportSize({width,height:760});
+    await afterLayout(p);
     const rings=await p.locator('.period.branch').evaluateAll(buttons=>buttons.map(b=>({
       x:b.style.left,h:parseFloat(b.style.height),id:b.dataset.key,w:getComputedStyle(b,'::before').width
     })));
@@ -238,10 +242,11 @@ async function displayAndImport(p,load,show){
     assert.ok(await p.isVisible('.point.in[data-key=short]'));
     assert.ok(rings.every(c=>c.w==='10px'&&c.h>0));
   }
-  const early=p.locator(period('early'));
-  const range=(await early.boundingBox()).height;
+  const earlyHeight=()=>p.locator(period('early')).evaluate(el=>el.getBoundingClientRect().height);
+  const range=await earlyHeight();
+  assert.ok(range>0);
   await p.click('#less');
-  assert.notEqual((await early.boundingBox()).height,range);
+  assert.notEqual(await earlyHeight(),range);
   assert.deepEqual(await snapshot(p),items);
   const ring=p.locator(period('lights'));
   const outline=()=>ring.evaluate(el=>getComputedStyle(el,'::before').borderTopColor);
@@ -273,7 +278,7 @@ async function test(channel){
     await p.route(url,r=>r.fulfill({contentType:'text/html;charset=utf-8',body:source}));
     async function show(body){
       source=body;await p.goto(url);await p.waitForSelector('.lane');
-      await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
+      await afterLayout(p);
     }
     async function load(items){
       const data=JSON.parse(raw);
