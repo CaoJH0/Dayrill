@@ -628,7 +628,7 @@ function fileStore(report, notice) {
   const types=[{description:'Dayrill · 日溪 纵向甘特图',accept:{'text/html':['.html','.htm']}}];
   const suggestedName=()=>(name.replace(/\.html?$/i,'')||'Dayrill')+'-副本.html';
   let remembered=null,viewOnly=local,switched=false,chosen=false;
-  const status=()=>({dirty:dirty(),writing:running,linking,linked:!!target,remembered:!!remembered,
+  const status=()=>({dirty:dirty(),writing:running,linking,linked:!!target,remembered:!!remembered,canResume:!!remembered&&!message,
     local,supported,canSaveAs,viewOnly,switched,chosen,name,stamp,message,conflict,unverified:!!unverified});
   const emit=()=>report(status());
   // 按原页面的标识和完整路径记住句柄或只读选择，绝不把另存的目标登记在原页面下。
@@ -679,15 +679,13 @@ function fileStore(report, notice) {
   }
   async function writeChecked(h,text,check){
     await check();
-    let stream;
+    const stream=await h.createWritable({mode:'exclusive'});
     try{
-      stream=await h.createWritable({mode:'exclusive'});
       await check();
       await stream.write(text);
       await stream.close();
-      stream=null;
     }catch(e){
-      if(stream)try{await stream.abort()}catch{}
+      try{await stream.abort()}catch{}
       throw e;
     }
   }
@@ -945,7 +943,7 @@ function storageStatus(s){
     if(redraw)render();
   }
   const busy=s.writing||s.linking,warn=!busy&&!readOnly&&(s.dirty||s.message);
-  const label=s.linking?'正在核对…':readOnly?(s.remembered&&!s.message?'恢复自动保存':'只读'):
+  const label=s.linking?'正在核对…':readOnly?(s.canResume?'恢复自动保存':'只读'):
     s.writing?'保存中…':s.conflict?'未保存 · 文件冲突':s.unverified?'未保存 · 重试核对':
     s.message?(s.dirty?'未保存 · 重试':'重新关联'):s.linked?(s.dirty?'等待写入…':'已保存'):(s.dirty?'未保存 · ':'')+'下载副本';
   b.innerHTML=icon(warn?'warn':s.linked?'check':readOnly?'eye':'save')+esc(label)+
@@ -967,17 +965,20 @@ function applyModel(next,target,dateMove){
 }
 function commit(next,reveal,{highlight=false,dateMove=null,target=reveal?.id,importViews}={}){
   if(readOnly)return false;
-  // 删除任一端或把两端移入同一项目时，在同一份快照中解除箭头。调整日期不会改写箭头。
-  if(next.arrows?.length&&next.items!==model.items){
-    const byId=new Map(next.items.map(o=>[o.id,o]));
-    const arrows=next.arrows.filter(({from,to})=>byId.has(from)&&byId.has(to)&&byId.get(from).p!==byId.get(to).p);
-    if(arrows.length!==next.arrows.length)next=withArrows(next,arrows);
-  }
+  const checkArrows=next.arrows?.length&&next.items!==model.items;
   undoStack.push({model,dateMove,target,importViews});
   if(undoStack.length>80)undoStack.shift();
   redoStack.length=0;
   if(reveal)projectViews.delete(reveal.p);
   const change=applyModel(next,target,dateMove);
+  // 删除任一端或把两端移入同一项目时，在同一份快照中解除箭头。调整日期不会改写箭头。
+  if(checkArrows){
+    const arrows=next.arrows.filter(({from,to})=>{
+      const a=find(from),b=find(to);
+      return a&&b&&a.p!==b.p;
+    });
+    if(arrows.length!==next.arrows.length)model=withArrows(next,arrows);
+  }
   if(importViews)restoreImportView(importViews.after);
   else if(change.segmented)refreshSegments(change);
   else if(highlight)revealItem(reveal.id);
@@ -2170,7 +2171,7 @@ function shareSheets(projects,items,from,to){
   const columns=projects.map((p,i)=>({name:p.name,code:'P'+pad(i+1),days:new Map(),tasks:[]}));
   const starts=items.map(o=>o.a).sort((a,b)=>a-b);
   const byProject=new Map(projects.map((p,i)=>[p.id,columns[i]]));
-  const selected=new Map();
+  const selected=new Map(),positions=model.arrows?.length?new Map():null;
   let lines=0,nodes=0;
   for(const item of items){
     const {id,p,a,b,title,status,parent,critical}=item,bar=task(item);
@@ -2213,9 +2214,11 @@ function shareSheets(projects,items,from,to){
       append({rows:rows.map(({d,lines})=>({d,lines})),cols:group,unit,twoLines});
       for(const col of group){
         col.project.printed=true;
-        for(const cell of col.labels)for(const {o,remote} of cell){
+        for(const cell of col.labels)for(const entry of cell){
+          const {o,remote}=entry;
           o.first??=pages.length;o.last=pages.length;
           if(o.owner&&remote)o.owner.childPages.add(pages.length);
+          if(positions)addTo(positions,o,{entry,page:pages.length,first,last});
         }
       }
     }
@@ -2250,7 +2253,7 @@ function shareSheets(projects,items,from,to){
     }
     a=b+1;
   }
-  shareArrows(pages,selected,from,to);
+  if(positions)shareArrows(pages,selected,positions,from,to);
   formatSheets(ctx,pages,append);
   return pages;
 }
@@ -2310,14 +2313,7 @@ function shareColumns(project,labels){
 }
 
 // 使用已入选的条目和最终排好的页码。互引只含本次导出的编号，不将另一端的原始数据带进页面。
-function shareArrows(pages,selected,from,to){
-  if(!model.arrows?.length)return;
-  const positions=new Map();
-  for(const [i,page] of pages.entries()){
-    for(const col of page.cols)for(const cell of col.labels)for(const entry of cell){
-      addTo(positions,entry.o,{entry,page:i+1,first:page.rows[0].d,last:page.rows.at(-1).d});
-    }
-  }
+function shareArrows(pages,selected,positions,from,to){
   const locate=(o,d)=>positions.get(o)?.find(pos=>pos.first<=d&&pos.last>=d);
   const ref=(pos,other,date,outgoing)=>{
     const refs=pos.entry.refs??=[];
@@ -2505,27 +2501,25 @@ function drawSheet(canvas,pages,index,filter){
   });
   rect(L,bottom,R-L,1,edge);
   // 先获取两端在纸面上的实际轨道和行高。连线放在文字与节点下方。
+  const nodes=arrows&&new Map();
   const columns=cols.map((col,j)=>{
-    const {labels}=col,x=left+j*width,tx=x+shareIndent(col);
-    const track=slot=>x+17+slot*branchGap;
-    const centers=labels.map((entries,i)=>{
+    const {labels,heading,part}=col,x=left+j*width,tx=x+shareIndent(col);
+    labels.forEach((entries,i)=>{
       const band=bands[i],gap=Math.min(entries.some(e=>e.lines.length>1)?48:34,(band.end-band.top)/entries.length);
-      return entries.map((_,k)=>band.mid+(k-(entries.length-1)/2)*gap);
+      entries.forEach((e,k)=>{
+        e.band=band;
+        e.x=e.linked?x+17+e.slot*branchGap:tx-15;
+        e.y=band.mid+(k-(entries.length-1)/2)*gap;
+        if(nodes&&!e.o.bar)addTo(nodes,e.x,e.y);
+      });
     });
-    return {col,x,tx,track,centers};
+    return {x,tx,heading,part,entries:labels.flat()};
   });
   if(arrows){
-    const points=new Map(),nodes=new Map();
-    for(const {col,tx,track,centers} of columns)col.labels.forEach((cell,i)=>cell.forEach((e,k)=>{
-      const x=e.linked?track(e.slot):tx-15,y=centers[i][k];
-      points.set(e,{x,y});
-      if(!e.o.bar)addTo(nodes,x,y);
-    }));
     ctx.save();
     const bends=[];
-    for(const {source,target,day,end,warn} of arrows){
-      const p=points.get(source),q=points.get(target),dir=sign(q.x-p.x);
-      const s=source.o,t=target.o;
+    for(const {source:p,target:q,day,end,warn} of arrows){
+      const s=p.o,t=q.o,dir=sign(q.x-p.x);
       const x=p.x+dir*(s.bar&&!s.child?4:6),u=q.x-dir*(t.bar&&!t.child?6:8);
       const y=(!s.bar||s.child)&&day===s.a?p.y:bands[day-a].mid;
       const v=!t.bar?q.y:taskLanding(t.child&&end===t.a?q.y:bands[end-a].mid,
@@ -2543,47 +2537,45 @@ function drawSheet(canvas,pages,index,filter){
     }
     ctx.restore();
   }
-  columns.forEach(({col,x,tx,track,centers})=>{
-    const {heading,part,labels}=col;
+  for(const {x,tx,heading,part,entries} of columns){
     rect(x,76,1,bottom-76,edge);
     heading.forEach((line,i)=>text(line,x+15,99+(i-(heading.length-1)/2)*20,18,green,600));
     if(part)text(part,x+width-43,99,13,muted);
     // 先画主线与虚线，再叠上空心长圆。跨页的长圆在页边截断。
     const rings=[];
-    labels.forEach((entries,i)=>entries.forEach(({o,slot},k)=>{
-      if(!o.bar)return;
-      const x0=track(slot),last=bands[Math.min(b,o.b)-a];
-      let y0=bands[i].top+(o.a<a?0:4),y1=last.end-(o.b>b?0:4);
+    for(const {o,x:x0,y,band} of entries){
+      if(!o.bar)continue;
+      const last=bands[Math.min(b,o.b)-a];
+      let y0=band.top+(o.a<a?0:4),y1=last.end-(o.b>b?0:4);
       if(o.child){
-        y0=o.a<a?top-8:centers[i][k];
-        y1=o.b>b?bottom+8:o.b===o.a?y0:last.mid;
+        y0=o.a<a?top-8:y;
+        y1=o.b>b?bottom+8:last.mid;
         rings.push({x0,y0,y1});
       }else bar(x0,y0,y1-y0,o.status==='已完成'?'#92aca2':'#347566');
       let low=y0,high=y1;
-      labels.forEach((nodes,n)=>nodes.forEach(({o:node},m)=>{
-        if(node.owner!==o)return;
-        low=Math.min(low,node.bar?bands[n].top+4:centers[n][m]);
-        high=Math.max(high,node.bar?bands[Math.min(b,node.b)-a].end-4:centers[n][m]);
-      }));
+      for(const child of entries){
+        const node=child.o;
+        if(node.owner!==o)continue;
+        low=Math.min(low,node.bar?child.band.top+4:child.y);
+        high=Math.max(high,node.bar?bands[Math.min(b,node.b)-a].end-4:child.y);
+      }
       if(low<y0||high>y1){
         ctx.strokeStyle='#789488';ctx.setLineDash([4,3]);ctx.lineWidth=1.5;ctx.beginPath();
         ctx.moveTo(x0,low);ctx.lineTo(x0,y0);ctx.moveTo(x0,y1);ctx.lineTo(x0,high);ctx.stroke();ctx.setLineDash([]);
       }
-    }));
+    }
     ctx.save();ctx.beginPath();ctx.rect(x,top,width,bottom-top);ctx.clip();
     for(const {x0,y0,y1} of rings)dot(x0,y0,true,false,y1);
     ctx.restore();
-    labels.forEach((entries,i)=>entries.forEach(({o,slot,linked,lines},k)=>{
-      const cy=centers[i][k],done=o.status==='已完成';
-      const cx=linked?track(slot):tx-15;
-      const edgeX=cx+(o.child?6:0);
+    for(const {o,x:cx,y:cy,linked,lines} of entries){
+      const done=o.status==='已完成',edgeX=cx+(o.child?6:0);
       if(linked)rect(edgeX,cy-.5,tx-edgeX-6,1,'#93afa4');
       if(!o.bar)dot(cx,cy,o.child,o.critical);
       else if(!o.child)rect(cx-3,cy-2,6,4,green);
       lines.forEach((line,n)=>text(line,tx,cy+(n-(lines.length-1)/2)*19,16,done?muted:o.child?'#3b5d52':ink,o.bar?600:400));
       if(done)text('✓',x+width-23,cy,15,green,600);
-    }));
-  });
+    }
+  }
   text('✓  已完成'+(filter?'     /     筛选 · '+filter:''),224,814,13,muted);
   return canvas;
 }
@@ -3005,25 +2997,26 @@ function openImport(){
   refresh();input.focus(noScroll);
 }
 
+const original=$('saveOriginal'),feedback=$('saveFeedback');
 function showChoice(){
   hideHint();
   const s=files.status();
   $('currentFile').textContent=s.name;
-  $('saveOriginal').hidden=!s.supported;
-  $('saveOriginal').querySelector('small').textContent=s.remembered&&!s.message?
+  original.hidden=!s.supported;
+  original.querySelector('small').textContent=s.canResume?
     '此浏览器已记住文件，点击恢复写入权限。':'将上面的 HTML 文件拖到这里，或点击选择。';
   $('saveNew').hidden=!s.canSaveAs;
   $('saveManual').hidden=s.supported;
-  $('saveFeedback').textContent=s.message||(s.supported&&!s.canSaveAs?'此浏览器不支持直接另存，可用「下载副本」备份。':'');
+  feedback.textContent=s.message||(s.supported&&!s.canSaveAs?'此浏览器不支持直接另存，可用「下载副本」备份。':'');
   if(!choice.open)choice.showModal();
 }
 async function selectTarget(mode,selection){
   if(files.status().linking)return;
-  $('saveFeedback').textContent='';
+  feedback.textContent='';
   await files.connect(mode,selection);
   if(readOnly){
     showChoice();
-    $(mode==='new'?'saveNew':'saveOriginal').focus();
+    (mode==='new'?$('saveNew'):original).focus();
   }else choice.close();
 }
 async function openReadOnly(remember){
@@ -3031,41 +3024,37 @@ async function openReadOnly(remember){
   await files.chooseReadOnly(remember);
   choice.close();if(!active)$('storage').focus(noScroll);
 }
-$('saveOriginal').onclick=()=>{
-  const s=files.status();
-  selectTarget(s.remembered&&!s.message?'resume':'pick');
-};
+original.onclick=()=>selectTarget(files.status().canResume?'resume':'pick');
 $('saveNew').onclick=()=>selectTarget('new',exported());
 $('saveManual').onclick=()=>{files.manual();choice.close()};
 $('readOnly').onclick=()=>openReadOnly(true);
 $('closeChoice').onclick=()=>openReadOnly(false);
 choice.oncancel=e=>{e.preventDefault();openReadOnly(false)};
 // 拖错位置时也拦住浏览器的默认打开操作，避免丢失本页内容。
-const dropTarget=$('saveOriginal');
 function fileDrag(e){
   if(!e.dataTransfer.types.includes('Files')||e.target.closest('input[type=file]'))return;
   e.preventDefault();
-  const accept=choice.open&&dropTarget.contains(e.target)&&!dropTarget.disabled&&!dropTarget.hidden;
-  dropTarget.classList.toggle('dropping',accept&&e.type!=='drop');
+  const accept=choice.open&&original.contains(e.target)&&!original.disabled&&!original.hidden;
+  original.classList.toggle('dropping',accept&&e.type!=='drop');
   if(e.type!=='drop'){e.dataTransfer.dropEffect=accept?'copy':'none';return}
   if(!accept)return;
   const items=e.dataTransfer.items;
   if(items.length!==1||items[0].kind!=='file'){
-    $('saveFeedback').textContent='一次只能拖入当前打开的一个 HTML 文件。';return;
+    feedback.textContent='一次只能拖入当前打开的一个 HTML 文件。';return;
   }
   if(!items[0].getAsFileSystemHandle){
-    $('saveFeedback').textContent='此浏览器不支持拖入关联，请点击选择原文件。';return;
+    feedback.textContent='此浏览器不支持拖入关联，请点击选择原文件。';return;
   }
   // 浏览器只允许在 drop 回调内同步取得句柄的 Promise。
   selectTarget('drop',items[0].getAsFileSystemHandle());
 }
 document.addEventListener('dragover',fileDrag);
 document.addEventListener('drop',fileDrag);
-dropTarget.ondragleave=e=>{if(!dropTarget.contains(e.relatedTarget))dropTarget.classList.remove('dropping')};
+original.ondragleave=e=>{if(!original.contains(e.relatedTarget))original.classList.remove('dropping')};
 function storagePanel(){
   const s=files.status();
   if(s.viewOnly){
-    if(s.remembered&&!s.message)selectTarget('resume');
+    if(s.canResume)selectTarget('resume');
     else showChoice();
     return;
   }
@@ -3912,7 +3901,7 @@ normalize();files.emit();render();
 if(files.status().local){
   files.connect('restore').then(()=>{
     const s=files.status();
-    if(s.viewOnly&&!s.chosen&&(!s.remembered||s.message))showChoice();
+    if(s.viewOnly&&!s.chosen&&!s.canResume)showChoice();
   });
 }
 
