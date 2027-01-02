@@ -255,8 +255,10 @@ async function test(channel) {
     // 产生并行任务时需要重新分配列宽，检查相邻列与标题保持对齐。
     await load([...items,{...other,id:'next',p:'p1',a:start+5,b:start+6}]);
     await p.setViewportSize({width:800,height:810});await settle(p);
-    const width=async()=> (await p.locator('.lane[data-p=p1]').boundingBox()).width;
+    // 撤销后 ResizeObserver 可能重建整列，在同一次页面求值中定位并测量。
+    const width=()=>p.evaluate(()=>document.querySelector('.lane[data-p=p1]').getBoundingClientRect().width);
     const narrow=await width();
+    assert.ok(narrow>0);
     await keepColumn();await moveDays(1);await p.mouse.up();await settle(p);
     assert.ok(await width()>narrow);
     assert.equal(await sameColumn(),false);

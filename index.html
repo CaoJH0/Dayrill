@@ -26,18 +26,16 @@ button:disabled{opacity:.35;cursor:default}
 button:focus-visible,select:focus-visible{outline:2px solid #467d70;outline-offset:1px}
 [hidden]{display:none!important}
 svg{display:block;flex-shrink:0}
-header,.nav,.zoom,#corner,footer,.key,.key span,.usage,.line,.header,.actions,.labels{display:flex;align-items:center}
+header,.nav,.zoom,#corner,footer,.key,.key span,.usage,.fileActions,.line,.header,.actions,.labels{display:flex;align-items:center}
 header,.line,.header,.shareTools,.shareFoot{justify-content:space-between}
 header{min-height:76px;flex-wrap:wrap;border-bottom:1px solid var(--edge);gap:6px;padding:12px 0}
 .nav{gap:3px}
-#range{font-weight:620;color:var(--ink);padding:4px 6px;gap:0;margin:0 13px 0 -6px;letter-spacing:-.02em;font-size:clamp(19px,1.9vw,26px);font-variant-numeric:tabular-nums}
+#range,#backRange,#segmentChoice,#restoreProjects span,#ruler{font-variant-numeric:tabular-nums}
+#range{font-weight:620;color:var(--ink);padding:4px 6px;gap:0;margin:0 13px 0 -6px;letter-spacing:-.02em;font-size:clamp(19px,1.9vw,26px)}
 #range small{font-size:.68em;font-weight:540;margin:3px 5px 0}
 #range.dates{font-size:clamp(17px,1.65vw,23px)}
 #range.dates span{display:inline-flex;align-items:center}
 #range.dates small{margin:2px 3px 0}
-@media(max-width:500px){
- #range.dates{flex-direction:column;align-items:flex-start;font-size:15px;line-height:1.2}
-}
 #today{font-size:15px;color:#4d595a}
 .ico{height:35px;width:35px;padding:0}
 #storage{color:var(--accent);font-size:14px;font-weight:500}
@@ -62,25 +60,20 @@ main.readonly #project{opacity:1;color:var(--muted);cursor:default}
 main.readonly #project svg{display:none}
 main.readonly :is(#plot,.colhead:not(.folded) .name){cursor:default}
 main.readonly .hit{cursor:pointer;touch-action:pan-x}
-@media(max-width:500px){
- #saveChoice{padding:16px}
- .save-option{padding:12px;gap:10px}
- #storage:has(.clip){flex-wrap:wrap;justify-content:flex-start;gap:0}
- #storage .clip{max-width:100%}
-}
 #redo svg{transform:scaleX(-1)}
 #filter[aria-pressed=true],#clearFilter{color:var(--accent);background:#eaf4ef}
 #clearFilter{font-size:13px;gap:4px;padding:5px 8px;margin-right:4px;flex-direction:row-reverse}
 #clearFilter svg,.rename svg,#importActions svg{width:15px;height:15px}
 #clearFilter:hover{background:#dbece4;color:var(--ink)}
-#searchTrail{display:flex;align-items:center;gap:10px;min-height:36px;border-bottom:1px solid var(--edge);color:var(--muted);font-size:13px}
-#searchTrail button{font-size:13px;padding:5px 7px;height:29px}
+#searchTrail,#segments{display:flex;align-items:center;border-bottom:1px solid var(--edge);font-size:13px}
+#searchTrail{gap:10px;min-height:36px;color:var(--muted)}
+#searchTrail button,#segments button{font-size:13px;padding:5px 7px}
+#searchTrail button{height:29px}
 #searchBack{color:var(--accent);font-weight:550;background:#eaf4ef}
 #searchBack:hover{background:#dbece4}
 #searchBack svg,#sharePages svg{transform:rotate(-90deg)}
-#backRange{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
+#backRange{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #dismissBack{margin-left:auto;width:29px}
-@media(max-width:500px){#searchTrail{gap:6px;font-size:12px}#backRange span{display:none}}
 #filterOptions button{width:100%;justify-content:space-between;padding:9px;color:var(--ink)}
 #filterOptions [aria-pressed=true]{color:var(--accent);background:#ebf5ef;font-weight:600}
 #filterOptions small{font-weight:400;font-size:12px;color:var(--muted)}
@@ -92,10 +85,11 @@ main.readonly .hit{cursor:pointer;touch-action:pan-x}
 .zoom button{color:#26302e}
 .zoom button:hover:not(:disabled){background:#e9eeeb}
 #span{min-width:65px;height:35px;font-size:14px;font-weight:500;padding:0 5px}
-#segments{display:flex;align-items:center;justify-content:center;gap:5px;min-height:40px;border-bottom:1px solid var(--edge);font-size:13px}
-#segments button{font-size:13px;padding:5px 7px;color:var(--accent)}
+#segments{justify-content:center;gap:5px;min-height:40px}
+#segments button{color:var(--accent)}
 #segments .ico{width:28px;height:28px;padding:0}
-#segmentChoice{display:flex;align-items:center;gap:5px;min-width:0;white-space:nowrap;font-variant-numeric:tabular-nums}
+#segmentChoice,.projectRow,.projectRow label,.colhead{display:flex;align-items:center}
+#segmentChoice{gap:5px;min-width:0;white-space:nowrap}
 #segmentChoice select,#segmentChoice input{padding:4px 6px;background:var(--light);border:0;color:var(--ink)}
 #segmentPrev svg,#segmentNext svg{display:none}
 #segmentChoice input{width:74px;text-align:center}
@@ -115,11 +109,10 @@ button.primary:hover:not(:disabled){color:white;background:#245849}
 #projectView{width:28px;height:32px;padding:0}
 #projectView.limited,#restoreProjects{background:#eaf4ef;color:var(--accent)}
 #restoreProjects{gap:5px;flex:none}
-#restoreProjects span{font-variant-numeric:tabular-nums}
 footer:has(#restoreProjects:not([hidden])) .usage{display:none}
-#projectList{margin:10px -4px 0;max-height:min(52dvh,420px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
-.projectRow{display:flex;align-items:center;padding:6px 4px;gap:3px;border-bottom:1px solid var(--edge)}
-.projectRow label{display:flex;align-items:center;gap:9px;flex:1;min-width:0;padding:5px 0;cursor:pointer}
+#projectList{margin:10px -4px 0;max-height:min(52dvh,420px)}
+.projectRow{padding:6px 4px;gap:3px;border-bottom:1px solid var(--edge)}
+.projectRow label{gap:9px;flex:1;min-width:0;padding:5px 0;cursor:pointer}
 .projectRow label input{flex:none}
 .projectRow label:has(input:not(:checked)){color:var(--muted)}
 .projectRow button{padding:5px 7px;font-size:13px}
@@ -128,7 +121,7 @@ footer:has(#restoreProjects:not([hidden])) .usage{display:none}
 #projectForm .choices button{padding:7px 3px;font-size:13px}
 #headings,#plot{display:grid;grid-template-columns:var(--columns);position:relative}
 .colhead,.lane{position:relative;min-width:0}
-.colhead{display:flex;align-items:center;padding:0 5px 0 6px;gap:2px}
+.colhead{padding:0 5px 0 6px;gap:2px}
 /* 标记对齐时间轴，项目名对齐任务文字。聚焦时只改变颜色和标记，不改变排版。 */
 .name{position:relative;justify-content:flex-start;min-width:0;flex:1;font-size:18px;font-weight:600;text-align:left;padding:7px 3px 7px 27px;color:var(--ink)}
 .name:before{content:"";position:absolute;left:8px;top:50%;margin-top:-4px;width:8px;height:8px;border-radius:50%;background:#297663;box-shadow:0 0 0 4px #29766317;opacity:0;transform:scale(.7);pointer-events:none}
@@ -151,7 +144,6 @@ footer:has(#restoreProjects:not([hidden])) .usage{display:none}
 }
 .colhead:has(.editname) button{display:none}
 input.editname{border:1px solid #508e7b;border-radius:7px;flex:1;min-width:0;padding:6px 7px;font-size:18px;line-height:1.45;font-weight:560;color:var(--accent)}
-@media(max-width:1050px){input.editname{font-size:16px}}
 .colhead:hover .config,.config:focus-visible{opacity:1;color:var(--accent)}
 .colhead.folded{padding:0 3px}
 .colhead.folded,.lane.folded{background:#f3f7f5d9;box-shadow:inset 1px 0 #e1eae6,inset -1px 0 #e1eae6}
@@ -161,7 +153,7 @@ input.editname{border:1px solid #508e7b;border-radius:7px;flex:1;min-width:0;pad
 .expand-project span{display:block;writing-mode:vertical-rl;max-height:100%;margin:0 auto;letter-spacing:2px;overflow:hidden;text-overflow:ellipsis}
 .expand-project:hover:not(:disabled),.lane.folded.sel .expand-project{color:var(--accent);background:#e6f1ec}
 .expand-project:focus-visible{outline-offset:-3px}
-#ruler{overflow:hidden;font-variant-numeric:tabular-nums}
+#ruler{overflow:hidden}
 #ruler svg,.grid{position:absolute;inset:0;pointer-events:none}
 #ruler .covered{visibility:hidden}
 .weekend{fill:#f6f9f8}
@@ -170,7 +162,6 @@ input.editname{border:1px solid #508e7b;border-radius:7px;flex:1;min-width:0;pad
 #dateGuide:not([hidden])~.lane .title{text-shadow:0 1px white,0 -1px white,1px 0 white,-1px 0 white}
 #guideDate{right:3px;transform:translateY(-50%);display:flex;align-items:center;justify-content:center;gap:4px;
  color:white;background:var(--accent);font-size:13px;font-weight:600;line-height:16px;padding:4px 0;border-radius:5px;white-space:nowrap}
-@media(max-width:1050px){#guideDate{flex-direction:column;gap:0;font-size:12px;line-height:15px;padding:2px 0}}
 #plot{isolation:isolate;position:relative;overflow:hidden;cursor:crosshair;touch-action:pan-x}
 .lane{height:100%;--stem:var(--soft);--pin:#b47a5e;--txt:#65716e;--sub:#697571}
 .lane.sel{--stem:#2a7564;--pin:var(--orange);--txt:#152e29;--sub:#316758}
@@ -181,20 +172,18 @@ input.editname{border:1px solid #508e7b;border-radius:7px;flex:1;min-width:0;pad
 .hit{display:block;position:absolute;padding:0;cursor:pointer;touch-action:none;background:transparent;border-radius:4px;text-align:left;z-index:1;white-space:nowrap;color:inherit}
 .hit:hover:not(:disabled){background:transparent}
 .hit:focus-visible{outline-offset:2px}
-.period{width:16px;margin-left:-8px;z-index:1;cursor:grab}
+.period{width:16px;margin-left:-8px;cursor:grab}
 .period.branch{z-index:3}
 .tag.child{font-weight:500;gap:10px}
 .tag.child time{font:12px/1.4 var(--mono);flex:none;color:var(--muted)}
 .tag.child.on .title{color:var(--orange);text-decoration-color:#edbda9}
 .period:before{content:"";position:absolute;inset:0 auto 0 50%;transform:translateX(-50%);width:5.8px;border-radius:4px;background:var(--stem)}
 .period.on:before,.period:focus-visible:before{box-shadow:0 0 0 4px #33826c22;background:var(--accent)}
-.grip{position:absolute;width:20px;left:50%;transform:translateX(-50%);height:11px;cursor:ns-resize;border-radius:5px;z-index:5}
+.grip{--offset:min(-3px,50% - 15px);position:absolute;width:20px;left:50%;transform:translateX(-50%);height:11px;cursor:ns-resize;border-radius:5px;z-index:5}
 .period:is(.branch,.trunk) .grip{width:14px}
-.grip[data-edge="a"]{top:min(-3px,calc(50% - 15px))}
-.grip[data-edge="b"]{bottom:min(-3px,calc(50% - 15px))}
-.point .grip{height:8px}
-.point .grip[data-edge="a"]{top:-2px}
-.point .grip[data-edge="b"]{bottom:-2px}
+.grip[data-edge="a"]{top:var(--offset)}
+.grip[data-edge="b"]{bottom:var(--offset)}
+.point .grip{--offset:-2px;height:8px}
 .hit:is(.on,:focus-visible) .grip:after{content:"";position:absolute;inset:2px auto auto 50%;transform:translateX(-50%);width:8px;height:6px;background:white;border:2px solid var(--accent);border-radius:5px}
 :is(.point,.branch) .grip:after{border-color:var(--orange)!important}
 .hit .grip:hover:after{background:currentColor}
@@ -215,7 +204,7 @@ input.editname{border:1px solid #508e7b;border-radius:7px;flex:1;min-width:0;pad
 .point.critical:not(.group):after{border-radius:2px;transform:rotate(45deg)}
 .critical-mark{color:var(--orange);font-size:11px;margin-right:4px}
 .point.on:after,.point:focus-visible:after,.period.branch:is(.on,.located,.moving,:focus-visible):before{box-shadow:0 0 0 2px #fff,0 0 0 5px #c8512429}
-.point.group{background:var(--pin);border-radius:50%;height:20px;width:20px;color:white;font:600 13px "Segoe UI",sans-serif;box-shadow:0 0 0 2px white;text-align:center;cursor:pointer}
+.point.group{background:var(--pin);border-radius:50%;color:white;font:600 13px "Segoe UI",sans-serif;box-shadow:0 0 0 2px white;text-align:center;cursor:pointer}
 .point.group:after{display:none}
 .mute .point.group{background:#a15d3b}
 .point.group.on,.point.group:hover{background:var(--orange);color:white;box-shadow:0 0 0 4px #f6e5dd}
@@ -276,16 +265,18 @@ footer svg{width:16px}
 .key .long{height:17px;border-radius:9px;margin-left:-4px}
 .usage{gap:9px}
 #help{margin-left:-15px}
-.fileActions{display:flex;align-items:center;gap:4px}
+.fileActions{gap:4px}
 
 /* 悬停信息与编辑卡片共用同一个锚点。 */
 #hint,#pop,#float,#status{position:fixed;z-index:9;background:white;border:1px solid #dde5e1;box-shadow:0 8px 34px #1b35221a,0 2px 6px #213c2a08;border-radius:14px;overflow-wrap:anywhere}
 #hint,#pop{width:min(349px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:18px 19px;font-size:14px}
 #hint{overflow:hidden;pointer-events:none;max-height:min(480px,calc(100dvh - 24px))}
-#pop{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;z-index:10}
+#projectList,#pop,#importProjects,#searchResults,#shareList{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+#pop{z-index:10}
 #status,#float{pointer-events:none;padding:9px 15px;background:#203832;color:#fff;font-size:13px;border-radius:9px;border:none;z-index:12}
 #status{left:50%;bottom:51px;transform:translateX(-50%);width:max-content;max-width:min(460px,89vw)}
-#float{font-variant-numeric:tabular-nums;white-space:pre-line;width:max-content;max-width:calc(100vw - 24px);line-height:1.7}
+#float,#moveImpact,input[type=date],#importProjects .pager{font-variant-numeric:tabular-nums}
+#float{white-space:pre-line;width:max-content;max-width:calc(100vw - 24px);line-height:1.7}
 .header{font-weight:600;color:var(--accent);gap:8px;margin-bottom:10px}
 .header .ico{height:26px;width:26px;margin:-4px -5px -4px 0}
 #pop h2,#hint h2{font-size:19px;line-height:1.4;margin:0 0 8px;font-weight:620}
@@ -297,7 +288,8 @@ footer svg{width:16px}
 #pop .notes{display:block;user-select:text}
 .divide{border-top:1px solid var(--edge);margin-top:13px;padding-top:12px}
 .subhead{color:var(--accent);font-size:13px;font-weight:600}
-.itemline{display:flex;align-items:center;gap:10px;text-align:left;padding:5px 0;min-width:0;width:100%;color:#32453f;white-space:normal}
+.itemline,.check,.formfoot,#about .brand,#importProjects .pager{display:flex;align-items:center}
+.itemline{gap:10px;text-align:left;padding:5px 0;min-width:0;width:100%;color:#32453f;white-space:normal}
 button.itemline{padding:7px 6px}
 .itemline .clip,.itemline .text{min-width:0;flex:1;overflow-wrap:anywhere}
 .itemline .owner{display:block;font-size:12px;color:var(--muted)}
@@ -305,14 +297,13 @@ button.itemline{padding:7px 6px}
 .itemline small{font-size:12px;color:#76807f;flex:none}
 #arrowPreview{margin:14px 0 6px;background:var(--light);padding:9px 11px;border-radius:7px;color:var(--accent);overflow-wrap:anywhere}
 #arrowPreview:empty{display:none}
-#arrowPreview .outside,#arrowImpact,#arrows .outside{color:#ac421e}
+#arrowPreview .outside,#arrowImpact,.itemline .outside,#dayInfo .outside{color:#ac421e}
 #arrowForm .subhead{overflow-wrap:anywhere;font-size:15px}
 #arrows .itemline{font-size:14px}
-#moveImpact{display:grid;grid-template-columns:1fr 1fr;gap:1px 6px;margin:7px 0 3px;padding:7px 10px;border-radius:6px;background:var(--light);color:var(--accent);font-variant-numeric:tabular-nums}
+#moveImpact{display:grid;grid-template-columns:1fr 1fr;gap:1px 6px;margin:7px 0 3px;padding:7px 10px;border-radius:6px;background:var(--light);color:var(--accent)}
 #linked .preview-node{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px}
 #linked .preview-node time{grid-column:1/-1;color:var(--accent);font:13px/1.5 var(--mono);white-space:normal;overflow-wrap:anywhere}
 #linked .preview-node small{color:var(--muted);text-align:right;flex:initial;max-width:132px}
-.itemline .outside,#dayInfo .outside,#linked .preview-node .outside{color:#ac421e}
 #linked .line{flex-wrap:wrap;gap:4px}
 #linked .subhead,.formfoot .left{margin-right:auto}
 #linked .mini{padding-inline:4px}
@@ -321,7 +312,7 @@ button.itemline{padding:7px 6px}
 form{margin:0}
 input,textarea,select{border:1px solid #d9e2df;border-radius:7px;padding:7px 9px;background:#fff;width:100%;min-width:0;line-height:1.4;outline:0;display:block}
 input:focus,textarea:focus,select:focus{border-color:#508e7b;box-shadow:0 0 0 2px #34756615;outline:0}
-input[type=date]{font-size:14px;padding:7px 5px;font-family:"Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+input[type=date]{font-size:14px;padding:7px 5px;font-family:"Segoe UI","Microsoft YaHei",sans-serif}
 input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--accent);cursor:pointer}
 textarea{resize:vertical;min-height:68px;max-height:200px;line-height:1.6}
 input.big{font-size:17px;font-weight:560;line-height:1.45;border:0;box-shadow:none;border-radius:0;border-bottom:1px solid var(--edge);padding:3px 0 8px}
@@ -329,9 +320,9 @@ input.big:focus{border-color:var(--bar)}
 .field{display:block;flex:1;min-width:0;margin-top:11px}
 .field>span{display:block;color:#5e706b;font-size:13px;margin-bottom:4px}
 .row{display:flex;gap:10px}
-.check{cursor:pointer;display:flex;gap:8px;font-size:13px;margin-top:11px;align-items:center}
+.check{cursor:pointer;gap:8px;font-size:13px;margin-top:11px}
 .nodeOptions{display:flex;flex-wrap:wrap;column-gap:18px}
-.formfoot{display:flex;align-items:center;gap:7px;margin-top:15px}
+.formfoot{gap:7px;margin-top:15px}
 .formfoot button{padding:7px 12px}
 #pop:has(.editFoot){scroll-padding-bottom:72px}
 .editFoot{position:sticky;bottom:-18px;background:white;padding:8px 0 18px;margin:7px 0 -18px;box-shadow:0 -6px 8px -7px #28473725}
@@ -348,7 +339,7 @@ button.danger:hover:not(:disabled){color:#a53212;background:#fff0e9}
 .header [data-act=switchHelp]{margin-left:auto}
 #pop:has(#about,#searchInput){width:min(396px,calc(100vw - 24px))}
 #about{font-size:13px;color:#485a54;line-height:1.7;text-wrap:pretty}
-#about .brand{display:flex;gap:13px;align-items:center;padding:5px 0 13px;border-bottom:1px solid var(--edge);margin-bottom:13px}
+#about .brand{gap:13px;padding:5px 0 13px;border-bottom:1px solid var(--edge);margin-bottom:13px}
 #about h2{color:var(--ink);margin:0}
 #about h2 small{font:13px var(--mono);color:var(--muted);margin-left:7px}
 #about b{font-weight:600;color:var(--ink)}
@@ -383,14 +374,14 @@ button.danger:hover:not(:disabled){color:#a53212;background:#fff0e9}
 #importPreview{display:flex;flex-direction:column;min-height:138px}
 #importPreview>:not(#importProjects){flex:none}
 #importSummary{font-weight:550;color:var(--ink)}
-#importProjects{margin-top:8px;max-height:330px;min-height:52px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+#importProjects{margin-top:8px;max-height:330px;min-height:52px}
 #importProjects summary{cursor:pointer;color:var(--accent);font-weight:550;padding:6px 0;border-top:1px solid var(--edge)}
-#importProjects .pager{position:sticky;top:0;display:flex;align-items:center;justify-content:space-between;background:var(--light);border-radius:6px;padding:3px;margin-bottom:5px;font-size:12px;font-variant-numeric:tabular-nums}
+#importProjects .pager{position:sticky;top:0;justify-content:space-between;background:var(--light);border-radius:6px;padding:3px;margin-bottom:5px;font-size:12px}
 #importProjects .pager button{padding:5px 7px}
 #importProjects article{padding:3px 0 8px 15px}
 #importProjects .memo{white-space:pre-wrap;color:var(--ink)}
 #searchStatus{margin-top:9px;font-size:12px}
-#searchResults{position:relative;max-height:clamp(86px,100dvh - 210px,350px);overflow:auto;overflow-anchor:none;overscroll-behavior:contain;scrollbar-width:thin;margin:6px -7px -5px}
+#searchResults{position:relative;max-height:clamp(86px,100dvh - 210px,350px);overflow-anchor:none;margin:6px -7px -5px}
 #searchResults::after{content:"";display:block;height:var(--total)}
 #searchResults [role=option]{position:absolute;left:0;right:0;padding:7px;border-radius:7px;cursor:pointer}
 #searchResults [aria-selected=true]{background:var(--light)}
@@ -399,7 +390,7 @@ button.danger:hover:not(:disabled){color:#a53212;background:#fff0e9}
 #searchResults mark{background:#cfe9db;color:#154d40;border-radius:2px}
 .switch{display:flex;background:#f1f5f3;border-radius:7px;gap:1px;padding:3px}
 .switch button{font-size:13px;padding:4px 10px}
-.switch .current{background:white;font-weight:600;color:#194b40;box-shadow:0 1px 3px #204c3721;border-radius:5px}
+.switch [aria-pressed=true]{background:white;font-weight:600;color:#194b40;box-shadow:0 1px 3px #204c3721;border-radius:5px}
 #pop .choices{display:flex;flex-wrap:wrap;gap:5px}
 .choices button{background:#f3f6f5;flex:1}
 #pop .choice{display:block;text-align:left;white-space:normal;width:100%;margin-top:7px}
@@ -408,23 +399,25 @@ button.danger:hover:not(:disabled){color:#a53212;background:#fff0e9}
 #pop:has(#sharePanel){width:min(960px,calc(100vw - 24px));box-shadow:0 0 0 100vmax #102b2342,0 16px 48px #112d2330}
 #sharePanel .header{margin-bottom:13px}
 #sharePanel .header span{font-size:17px;color:var(--ink)}
-.shareTools,.shareFoot,#shareDates,#sharePages{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
-#shareDates{font-size:13px;color:var(--muted);flex-wrap:nowrap}
+.shareTools,.shareFoot,#shareDates,#sharePages,#shareProjects summary,#shareSelect{display:flex;align-items:center}
+.shareTools,.shareFoot{gap:9px;flex-wrap:wrap}
+#shareDates{font-size:13px;color:var(--muted);gap:9px}
 #shareDates input{width:145px;padding:5px 7px;color:var(--ink)}
 #shareDates input:disabled{background:#f7f9f8;color:var(--muted)}
 #shareProjects{margin:10px 0;border-block:1px solid var(--edge);font-size:13px}
-#shareProjects summary{display:flex;align-items:center;gap:10px;padding:8px 0;cursor:pointer;list-style:none;color:var(--accent)}
+#shareProjects summary{gap:10px;padding:8px 0;cursor:pointer;list-style:none;color:var(--accent)}
 #shareProjects summary::-webkit-details-marker{display:none}
 #shareProjects summary b{font-weight:600;white-space:nowrap}
 #shareProjects summary b:after{content:"";display:inline-block;border:solid currentColor;border-width:0 1.6px 1.6px 0;padding:3px;transform:translateY(-3px) rotate(45deg);margin-left:9px}
 #shareProjects[open] summary b:after{transform:translateY(1px) rotate(225deg)}
-#shareScope{font-variant-numeric:tabular-nums;color:var(--muted)}
-#shareSelect{display:flex;gap:5px;align-items:center;margin-bottom:4px}
+#shareScope,#shareList small,#sharePages{font-variant-numeric:tabular-nums}
+#shareScope{color:var(--muted)}
+#shareSelect{gap:5px;margin-bottom:4px}
 #shareSelect button[aria-pressed=true]{background:#e9f2ee}
-#shareList{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));gap:1px 14px;max-height:clamp(108px,21dvh,155px);overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;padding-bottom:6px}
+#shareList{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));gap:1px 14px;max-height:clamp(108px,21dvh,155px);padding-bottom:6px}
 #shareList label{display:grid;grid-template-columns:16px 1fr auto;align-items:center;gap:8px;cursor:pointer;border-radius:5px;padding:6px;min-width:0}
 #shareList label:has(:focus-visible){outline:2px solid var(--bar);outline-offset:-2px}
-#shareList small{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+#shareList small{font-size:12px;color:var(--muted)}
 #shareList label.empty-col{color:var(--muted)}
 #sharePanel{--share-space:277px}
 #sharePanel:has(#shareProjects[open]){--share-space:470px}
@@ -436,14 +429,15 @@ button.danger:hover:not(:disabled){color:#a53212;background:#fff0e9}
 #sharePaper .error{grid-area:1/1;text-align:center;padding:0 12px}
 #sharePaper:has(.error:not(:empty)):before{content:"";grid-area:1/1;aspect-ratio:1190/842}
 .shareFoot{margin-top:13px}
-#sharePages{gap:2px;flex-wrap:nowrap;font-variant-numeric:tabular-nums;font-size:13px}
+#sharePages{gap:2px;font-size:13px}
 #sharePages span{padding:0 4px}
 #sharePng{border:1px solid var(--edge);color:var(--accent)}
 @media(max-width:1050px){
  :root{--gutter:86px;--space:18px;--axis:56px}
  header{min-height:67px}#range{margin-right:4px}
  .nav{gap:0}.sep{margin:0 5px}.zoom{margin:0 9px}
- .name{font-size:16px}.usage{display:none}
+ .name,input.editname{font-size:16px}.usage{display:none}
+ #guideDate{flex-direction:column;gap:0;font-size:12px;line-height:15px;padding:2px 0}
 }
 @media(min-width:761px) and (max-width:1050px){.actions{flex-grow:1;justify-content:flex-end}}
 @media(max-width:760px){
@@ -479,8 +473,16 @@ button.danger:hover:not(:disabled){color:#a53212;background:#fff0e9}
  .shareFoot{gap:6px;margin-top:6px}
  .shareFoot .row button{font-size:13px;padding:7px 9px}
 }
-@media(max-width:470px){.key span:nth-child(2){display:none}#storage svg{display:none}.zoom{margin:0 4px}#new svg{display:none}}
+@media(max-width:500px){
+ #range.dates{flex-direction:column;align-items:flex-start;font-size:15px;line-height:1.2}
+ #saveChoice{padding:16px}
+ .save-option{padding:12px;gap:10px}
+ #storage:has(.clip){flex-wrap:wrap;justify-content:flex-start;gap:0}
+ #storage .clip{max-width:100%}
+ #searchTrail{gap:6px;font-size:12px}#backRange span{display:none}
+}
 @media(max-width:470px){
+ .key span:nth-child(2),#storage svg,#new svg{display:none}.zoom{margin:0 4px}
  .paired .colhead:not(.folded){padding:0 2px;gap:0}
  .paired .colhead:not(.folded) .name{font-size:14px;padding-left:15px}
  .paired .name:before{left:3px;width:6px;height:6px;margin-top:-3px}
@@ -874,8 +876,9 @@ const paths={
 };
 const iconStroke={dots:3.3,saveOriginal:1.7,saveNew:1.7};
 const icon=k=>'<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="'+(iconStroke[k]??1.75)+'"><path d="'+paths[k]+'"/></svg>';
+const {abs,ceil,floor,round,sign}=Math;
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(n,hi));
-const DAY=86400000, day=(y,m,d=1)=>Date.UTC(y,m,d)/DAY, dt=d=>new Date(Math.floor(d)*DAY);
+const DAY=86400000, day=(y,m,d=1)=>Date.UTC(y,m,d)/DAY, dt=d=>new Date(floor(d)*DAY);
 const year=d=>dt(d).getUTCFullYear(), month=d=>dt(d).getUTCMonth(), dom=d=>dt(d).getUTCDate();
 const first=d=>day(year(d),month(d)), shift=(d,n)=>day(year(d),month(d)+n), iso=d=>dt(d).toISOString().slice(0,10);
 const parse=s=>s&&/^\d{4}-\d{2}-\d{2}$/.test(s)?Date.parse(s+'T00:00:00Z')/DAY:NaN;
@@ -919,8 +922,8 @@ const dates=()=>({start,span,months});
 const exported=()=>({...model,view:beforeFilter||dates()});
 const dayY=d=>12+(d-start+0.5)*step;
 const startY=d=>12+(d-start)*step;
-const dayAt=y=>clamp(Math.floor(start+(y-12)/step),Math.floor(start),Math.ceil(start+span)-1);
-const firstDay=(d=start)=>Math.floor(d+1e-6),lastDay=(end=start+span)=>Math.ceil(end-1e-6)-1;
+const dayAt=y=>clamp(floor(start+(y-12)/step),floor(start),ceil(start+span)-1);
+const firstDay=(d=start)=>floor(d+1e-6),lastDay=(end=start+span)=>ceil(end-1e-6)-1;
 const inView=d=>d>=firstDay()&&d<=lastDay()&&dayY(d)>=2&&dayY(d)<=viewH-2;
 const itemInView=o=>task(o)?o.a<start+span&&o.b>=start:inView(o.a);
 const late=o=>o.status!=='已完成'?Math.max(0,today-o.b):0;
@@ -938,7 +941,7 @@ function storageStatus(s){
     readOnly=s.viewOnly;main.classList.toggle('readonly',readOnly);
     $('project').disabled=readOnly;
     $('project').title=readOnly?'项目':'添加项目';
-    plot.setAttribute('aria-label',readOnly?'纵向时间轴，只读，单击查看详情':'纵向时间轴，单击添加节点，拖动新建任务');
+    plot.ariaLabel=readOnly?'纵向时间轴，只读，单击查看详情':'纵向时间轴，单击添加节点，拖动新建任务';
     if(redraw)render();
   }
   const busy=s.writing||s.linking,warn=!busy&&!readOnly&&(s.dirty||s.message);
@@ -1034,21 +1037,21 @@ function normalize(){
 }
 function goTo(d,redraw=true){
   if(months){
-    start=shift(d,-Math.floor(months/2)); span=shift(start,months)-start;
-  }else start=d-Math.floor(span/2);
+    start=shift(d,-floor(months/2)); span=shift(start,months)-start;
+  }else start=d-floor(span/2);
   normalize();if(redraw)render();
 }
 function zoom(factor,ratio=.5){
   // 成对缩放后消除整日跨度的浮点尾差，避免只读浏览后另存出不同的日期范围。
   const scaled=clamp(span*factor,5,730);
-  const n=Math.abs(scaled-Math.round(scaled))<1e-9?Math.round(scaled):scaled;
-  if(Math.abs(span-n)<.0001)return;
+  const n=abs(scaled-round(scaled))<1e-9?round(scaled):scaled;
+  if(abs(span-n)<.0001)return;
   start+=clamp(ratio,0,1)*(span-n);span=n;months=0;normalize();render();
 }
 function movePage(direction){
   if(months){
     start=shift(start,direction);span=shift(start,months)-start;
-  }else start+=direction*Math.max(1,Math.round(span/3));
+  }else start+=direction*Math.max(1,round(span/3));
   normalize();render();
 }
 function setRange(){
@@ -1061,16 +1064,16 @@ function setRange(){
   $('range').innerHTML=dates?'<span>'+yr(a)+dayLabel(a)+'</span><span>– '+(crossYear?yr(b):'')+dayLabel(b)+'</span>':
     yr(a)+(crossYear?mo(a)+' – '+yr(b)+mo(b):crossMonth?(month(a)+1)+' – '+mo(b):
       span<28?mo(a)+dom(a)+' – '+dom(b)+'<small>日</small>':mo(a));
-  $('span').textContent=months?months+' 个月':Math.round(span)+' 天';
+  $('span').textContent=months?months+' 个月':round(span)+' 天';
   $('range').title=iso(a)+' 至 '+iso(b)+'，单击跳转到日期';
   $('less').disabled=span>=730;$('more').disabled=span<=5;
 }
 function drawAxis(){
   const w=ruler.clientWidth,h=viewH,x=w-15,small=w<88,gridWidth=plot.clientWidth;
   let ticks='',lines='',weekends='',texts='',todayText='',lastMonth=-50,lastTick=-50;
-  const line=(a,b,y,color,width=1)=>'<path d="M'+a+' '+(Math.round(y)+.5)+'H'+b+'" stroke="'+color+'" stroke-width="'+width+'"/>';
+  const line=(a,b,y,color,width=1)=>'<path d="M'+a+' '+(round(y)+.5)+'H'+b+'" stroke="'+color+'" stroke-width="'+width+'"/>';
   const label=(x,y,t,c,size,bold=false,anchor='end')=>'<text x="'+x+'" y="'+(y+size*.34)+'" fill="'+c+'" font-size="'+size+'" font-weight="'+(bold?600:400)+'" text-anchor="'+anchor+'">'+t+'</text>';
-  for(let d=Math.floor(start)-1;d<=Math.ceil(start+span);d++){
+  for(let d=floor(start)-1;d<=ceil(start+span);d++){
     const y=dayY(d),weekday=dt(d).getUTCDay();
     // 周六、周日合成一块，首尾只显示与视图相交的日期。全年视图避免密集条纹。
     if(weekday===6&&step>=2.75){
@@ -1079,8 +1082,8 @@ function drawAxis(){
     }
     if(!inView(d))continue;
     const mon=dom(d)===1,week=weekday===1,major=step>=22||week&&step>=2.75||mon&&step<2.75;
-    const isToday=d===today,nearToday=inView(today)&&Math.abs(y-dayY(today))<18;
-    if(y-lastMonth>19&&(mon||d===Math.floor(start)&&dayY(shift(d,1))-y>22)){
+    const isToday=d===today,nearToday=inView(today)&&abs(y-dayY(today))<18;
+    if(y-lastMonth>19&&(mon||d===floor(start)&&dayY(shift(d,1))-y>22)){
       texts+=label(1,clamp(y,9,h-10),month(d)+1+'月','#16201e',small?13:16,true,'start');lastMonth=y;
     }
     if(isToday||step>=3.2||week||mon){
@@ -1112,12 +1115,12 @@ function hideGuide(){
 function showGuide(d){
   const line=$('dateGuide'),label=$('guideDate');
   if(!line.hidden&&Number(line.dataset.day)===d)return;
-  const y=clamp(Math.round(dayY(d)),0,viewH-1),half=ruler.clientWidth<88?17:12;
+  const y=clamp(round(dayY(d)),0,viewH-1),half=ruler.clientWidth<88?17:12;
   const center=clamp(y,half,viewH-half);
   // 让位给浮动日期时暂时隐藏整枚刻度文字，避免遮住半个数字。
   for(const t of ruler.querySelectorAll('text')){
     const tick=Number(t.getAttribute('y'))-Number(t.getAttribute('font-size'))*.34;
-    t.classList.toggle('covered',Math.abs(tick-center)<half+8);
+    t.classList.toggle('covered',abs(tick-center)<half+8);
   }
   line.dataset.day=d;
   line.style.top=y+'px';
@@ -1197,7 +1200,7 @@ function arrange(p,changes){
     if(b<firstDay()||a>lastDay())continue;
     if(changes)nodes.sort(byDate);
     // 缩小时提前为相邻手柄留出空间，避免子任务盖住主线的拖动区域。
-    const levels=placeBranches(branches,nodes,Math.floor(20/step));
+    const levels=placeBranches(branches,nodes,floor(20/step));
     const shift=(nodes.length||branches.length)&&(o.a===o.b||step<20||
       branches.some(c=>duration(c)>=duration(o)/2))?21:0;
     for(const c of branches)c.offset=shift+c.depth*branchGap;
@@ -1242,11 +1245,10 @@ function drawHead(){
     h.className='colhead '+emph(p);
     name.firstChild.textContent=p.name;
     name.title=(folded?'展开'+p.name:p.name+(readOnly?'':' · 双击改名'))+(!readOnly&&layout.length>1?' · 左右拖动排序':'');
-    if(readOnly)name.removeAttribute('aria-keyshortcuts');
-    else name.setAttribute('aria-keyshortcuts','F2 Alt+ArrowLeft Alt+ArrowRight');
-    name.setAttribute('aria-label',(folded?'展开':'')+p.name);
-    h.querySelector('.rename').setAttribute('aria-label','重命名'+p.name);
-    h.querySelector('.config').setAttribute('aria-label','管理'+p.name);
+    name.ariaKeyShortcuts=readOnly?null:'F2 Alt+ArrowLeft Alt+ArrowRight';
+    name.ariaLabel=(folded?'展开':'')+p.name;
+    h.querySelector('.rename').ariaLabel='重命名'+p.name;
+    h.querySelector('.config').ariaLabel='管理'+p.name;
   });
 }
 // 仅避让名称，刻度、圆点与任务线始终使用真实日期。
@@ -1267,8 +1269,8 @@ function placeLabels(labels){
   if(labels.every(l=>l.pos>=12))return labels;
 
   // 整列放不下时按日期就近分行，仅合并同一行内相交的名称。
-  const rows=Math.max(1,Math.floor((viewH-26)/gap)),pitch=(viewH-26)/rows;
-  for(const l of labels)l.pos=12+clamp(Math.round((l.y-12)/pitch),0,rows)*pitch;
+  const rows=Math.max(1,floor((viewH-26)/gap)),pitch=(viewH-26)/rows;
+  for(const l of labels)l.pos=12+clamp(round((l.y-12)/pitch),0,rows)*pitch;
   labels.sort((a,b)=>a.pos-b.pos||a.x-b.x||a.w-b.w);
   const packed=[];
   for(const l of labels){
@@ -1365,12 +1367,12 @@ function drawLane({p,slots,folded},width){
 }
 // 线条和导出共用圆角折线。两端的间距给节点和箭头尖留白。
 function arrowShape(x,y,u,v,bends){
-  const dir=Math.sign(u-x),dy=Math.sign(v-y),end=u-7*dir;
-  let bend=u-dir*Math.min(dir>0?50:158,Math.abs(x-u)*.54);
+  const dir=sign(u-x),dy=sign(v-y),end=u-7*dir;
+  let bend=u-dir*Math.min(dir>0?50:158,abs(x-u)*.54);
   const low=Math.min(y,v),high=Math.max(y,v);
-  while((bend-x)*dir>36&&bends.some(b=>Math.abs(b.x-bend)<10&&b.low<high&&b.high>low))bend-=dir*12;
+  while((bend-x)*dir>36&&bends.some(b=>abs(b.x-bend)<10&&b.low<high&&b.high>low))bend-=dir*12;
   bends.push({x:bend,low,high});
-  const r=Math.min(9,Math.abs(v-y)/2,Math.abs(x-bend),Math.abs(end-bend));
+  const r=Math.min(9,abs(v-y)/2,abs(x-bend),abs(end-bend));
   const path='M'+x+' '+y+'H'+(bend-dir*r)+'Q'+bend+' '+y+' '+bend+' '+(y+dy*r)+
     'V'+(v-dy*r)+'Q'+bend+' '+v+' '+(bend+dir*r)+' '+v+'H'+end;
   const tip='M'+u+' '+v+'l'+(-8*dir)+' -4v8Z';
@@ -1378,9 +1380,9 @@ function arrowShape(x,y,u,v,bends){
 }
 // 目标是整项任务时，避开同一轨道上的节点，让两个箭头的去向能分清。
 function taskLanding(y,top,bottom,nodes){
-  if(!nodes?.some(n=>Math.abs(n-y)<12))return y;
-  const choices=nodes.flatMap(n=>[n-14,n+14]).filter(v=>v>=top&&v<=bottom).sort((a,b)=>Math.abs(a-y)-Math.abs(b-y));
-  return choices.find(v=>nodes.every(n=>Math.abs(n-v)>=12))??y;
+  if(!nodes?.some(n=>abs(n-y)<12))return y;
+  const choices=nodes.flatMap(n=>[n-14,n+14]).filter(v=>v>=top&&v<=bottom).sort((a,b)=>abs(a-y)-abs(b-y));
+  return choices.find(v=>nodes.every(n=>abs(n-v)>=12))??y;
 }
 function drawArrows(changes){
   if(!model.arrows?.length&&!$('arrowLayer')&&!plot.querySelector('.arrowWarning'))return;
@@ -1412,11 +1414,11 @@ function drawArrows(changes){
       label.insertAdjacentHTML('beforeend','<span class="late arrowWarning">箭头工期外</span>');
     }
     if(!inView(a.day)||!inView(day))continue;
-    const dir=Math.sign(q.x-p.x),x=p.x+dir*(from.parent?6:4),y=dayY(a.day);
+    const dir=sign(q.x-p.x),x=p.x+dir*(from.parent?6:4),y=dayY(a.day);
     const u=q.x-dir*(q.group?13:mainTask(to)?6:8);
     const v=task(to)?taskLanding(dayY(day),q.y+3,q.bottom-3,nodes.get(q.x)):q.y;
     const endLabel=labels.get(a.to);
-    if(dir<0&&endLabel&&Math.abs(parseFloat(endLabel.style.top)-v)<12)endLabel.classList.add('arrowRoom');
+    if(dir<0&&endLabel&&abs(parseFloat(endLabel.style.top)-v)<12)endLabel.classList.add('arrowRoom');
     const {path,tip}=arrowShape(x,y,u,v,bends);
     const info=from.title+' · '+iso(a.day)+(warn?' · 工期外':'')+' → '+arrowKind(to)+' · '+to.title+(task(to)?'':' · '+iso(day));
     const extension=warn?'<path class="tail" d="M'+p.x+' '+y+'V'+dayY(clamp(a.day,from.a,from.b))+'"/>':'';
@@ -1599,7 +1601,7 @@ function previewQuick(el,e){
   if(quickButton.parentElement!==el.parentElement)el.parentElement.prepend(quickButton);
   // 横向经过分支时，先让指针到达相邻线，再显示快捷按钮。
   quickButton.hidden=hint.hidden&&el.classList.contains('trunk');
-  quickButton.setAttribute('aria-label','添加子任务，'+label);
+  quickButton.ariaLabel='添加子任务，'+label;
   quickButton.classList.toggle('left',left);
   quickButton.style.left=(parseFloat(el.style.left)+(left?-44:8))+'px';
   quickButton.style.top=center+'px';
@@ -1643,7 +1645,7 @@ plot.addEventListener('pointerout',e=>{
     (quickButton.contains(e.relatedTarget)||quick.el.contains(e.relatedTarget)))return;
   if(!active&&hit&&!hit.contains(e.relatedTarget))hideHint();
 });
-const action=(id,label,style='')=>'<button type="button" data-act="'+id+'" class="'+style+'">'+label+'</button>';
+const action=(id,label,style='',domId='')=>'<button type="button" data-act="'+id+'" class="'+style+'"'+(domId?' id="'+domId+'"':'')+'>'+label+'</button>';
 const head=(title,alternate='')=>'<div class="header"><span class="clip">'+esc(title)+'</span>'+
   (alternate?action('switchHelp',alternate,'mini'):'')+
   '<button class="ico" type="button" data-act="cancel" aria-label="关闭" title="'+(alternate?'关闭':'关闭，取消未提交的修改')+'">'+icon('close')+'</button></div>';
@@ -1674,11 +1676,11 @@ function showCard(markup,a,controller={}){
   position(pop,anchor);
   if(active.key)glow(active.key);
   const header=pop.querySelector('.header');
-  pop.setAttribute('aria-label',(header?.querySelector('.clip')||header)?.textContent||'编辑');
+  pop.ariaLabel=(header?.querySelector('.clip')||header)?.textContent||'编辑';
   queueMicrotask(()=>{
     if(active!==controller||pop.contains(document.activeElement))return;
     const controls=cardControls();
-    (controls.find(el=>el.getAttribute('aria-pressed')==='true')||
+    (controls.find(el=>el.ariaPressed==='true')||
       controls.find(el=>el.dataset.act!=='cancel')||controls[0])?.focus(noScroll);
   });
 }
@@ -1700,12 +1702,12 @@ function showRemoval(name,message,buttons,act){
   active.removal={act,cancel(){
     delete active.removal;
     panel.remove();header.hidden=form.hidden=false;
-    pop.setAttribute('aria-label',header.textContent);
+    pop.ariaLabel=header.textContent;
     position(pop,anchor);pop.scrollTop=scroll;
     active.lastField?.focus();
   }};
   header.hidden=form.hidden=true;
-  pop.prepend(panel);pop.setAttribute('aria-label',title);
+  pop.prepend(panel);pop.ariaLabel=title;
   position(pop,anchor);pop.scrollTop=0;
   panel.querySelector('.formfoot [data-act=cancel]').focus();
 }
@@ -1731,8 +1733,8 @@ function openFromKey(key,a){
   showCard(head((arr.some(task)?'选择安排':'选择节点')+' · '+arr.length)+'<div class="minor">'+context+'</div><div class="divide">'+group+'</div>'+
     '<div class="formfoot"><span class="left"></span>'+action('expand','放大这一段','mini')+'</div>',a,{
     key,act:k=>{if(k==='expand'){
-      const first=Math.max(Math.floor(start),arr[0].a),last=Math.max(first,arr.at(-1).a);
-      closeCard();months=0;span=Math.min(span,Math.max(7,(last-first+1)*2));goTo(Math.floor((first+last)/2));
+      const first=Math.max(floor(start),arr[0].a),last=Math.max(first,arr.at(-1).a);
+      closeCard();months=0;span=Math.min(span,Math.max(7,(last-first+1)*2));goTo(floor((first+last)/2));
     }}
   });
 }
@@ -1937,7 +1939,7 @@ function editItem(source,place,fresh){
     const item=draft(),{a,b,p}=item,parent=find(association.value);
     const rangeValid=valid(a)&&valid(b)&&b>=a,canMark=!connected.length&&a===b;
     const title=(fresh?'新建':'编辑')+(parent||needParent?'子任务':task(item)?'主任务':'独立节点');
-    pop.setAttribute('aria-label',title);
+    pop.ariaLabel=title;
     pop.querySelector('.header .clip').textContent=title;
     $('lockField').hidden=!parent;
     critical.parentElement.hidden=!canMark;
@@ -2060,11 +2062,11 @@ function projectPanel(){
       const input=row.querySelector('input'),fold=row.querySelector('.fold-toggle');
       input.checked=mode!=='hide';input.disabled=last;
       fold.textContent=mode==='hide'?'显示':mode==='fold'?'展开':'折叠';fold.disabled=last;
-      fold.setAttribute('aria-label',fold.textContent+getProject(id).name);
+      fold.ariaLabel=fold.textContent+projectNames.get(id);
       fold.classList.toggle('folded-toggle',mode==='fold');
       const solo=row.querySelector('.solo');
       solo.disabled=!mode&&layout.length===1;
-      solo.setAttribute('aria-label','单独查看'+getProject(id).name);
+      solo.ariaLabel='单独查看'+projectNames.get(id);
     }
     pop.querySelector('[data-act=all]').disabled=!projectViews.size;
     if(pop.contains(current)&&current.disabled)pop.querySelector('[data-act=done]').focus(noScroll);
@@ -2096,7 +2098,7 @@ function editHeading(h){
   if(readOnly||active||drag)return;
   const p=getProject(h.dataset.p),input=document.createElement('input');
   input.className='editname';input.value=p.name;input.maxLength=70;
-  input.autocomplete='off';input.setAttribute('aria-label','项目名称');
+  input.autocomplete='off';input.ariaLabel='项目名称';
   input.title='回车保存，Esc 取消';
   const ctl={input,save(){
     const name=input.value.trim();
@@ -2219,7 +2221,7 @@ function shareSheets(projects,items,from,to){
     }
   }
   for(let a=from;a<=to;){
-    const rows=[],days=to-a+1,target=Math.ceil(days/Math.ceil(days/capacity));
+    const rows=[],days=to-a+1,target=ceil(days/ceil(days/capacity));
     let used=0;
     // 跨页任务在新页首日再次标注。密集的某一天占多行，所有项目仍按同一天对齐。
     for(let d=a;d<a+target&&used<capacity;d++){
@@ -2293,14 +2295,14 @@ function shareColumns(project,labels){
     for(let k=0;k<=levels;k++)ends[i+k]=g.b;
     for(const branch of g.branches)branch.slot=i+branch.depth;
   }
-  const count=Math.max(1,Math.ceil(ends.length/5));
+  const count=Math.max(1,ceil(ends.length/5));
   const cols=Array.from({length:count},(_,i)=>({
     project,part:count>1?(i+1)+'/'+count:'',tracks:clamp(ends.length-i*5,0,5),labels:labels.map(()=>[])
   }));
   labels.forEach((row,i)=>row.forEach(o=>{
     const parent=groups.get(o.owner),group=o.bar?groups.get(o):parent;
-    const slot=group?.slot??0,part=Math.floor(slot/5);
-    const remote=o.owner?!parent||Math.floor(parent.slot/5)!==part:
+    const slot=group?.slot??0,part=floor(slot/5);
+    const remote=o.owner?!parent||floor(parent.slot/5)!==part:
       o.childCount>0&&group.nodes.length+group.branches.length<o.childCount;
     cols[part].labels[i].push({o,slot:slot%5,linked:!!group,remote});
   }));
@@ -2351,7 +2353,7 @@ function formatSheets(ctx,pages,append){
       if(lines.length===limit)return null;
       let lo=start,hi=Math.min(chars.length,start+256);
       while(lo<hi){
-        const mid=Math.ceil((lo+hi)/2);
+        const mid=ceil((lo+hi)/2);
         if(fits(chars.slice(start,mid).join(''),width))lo=mid;else hi=mid-1;
       }
       if(lo===start)return null;
@@ -2361,8 +2363,8 @@ function formatSheets(ctx,pages,append){
     if(limit===2&&lines.length===2){
       const breaks=Array.from(text.matchAll(/[ ·、，／/—-]+/g),m=>m.index+m[0].length);
       const mid=text.length/2;
-      for(const at of breaks.sort((a,b)=>Math.abs(a-mid)-Math.abs(b-mid))){
-        if(Math.abs(at-mid)>mid*.5)break;
+      for(const at of breaks.sort((a,b)=>abs(a-mid)-abs(b-mid))){
+        if(abs(at-mid)>mid*.5)break;
         const pair=[text.slice(0,at),text.slice(at)];
         if(pair.every(line=>fits(line,width)))return pair;
       }
@@ -2375,7 +2377,7 @@ function formatSheets(ctx,pages,append){
     page.indexStart=charts+1;
     const chars=Array.from(title),key=code+'  '+prefix;
     for(let n=Math.min(36,chars.length-1);n>0;n--){
-      const tail=Math.min(8,Math.ceil(n/2));
+      const tail=Math.min(8,ceil(n/2));
       const label=key+chars.slice(0,n-tail).join('')+'…'+chars.slice(-tail).join('')+ref;
       if(fits(label,width))return [label];
     }
@@ -2522,7 +2524,7 @@ function drawSheet(canvas,pages,index,filter){
     ctx.save();
     const bends=[];
     for(const {source,target,day,end,warn} of arrows){
-      const p=points.get(source),q=points.get(target),dir=Math.sign(q.x-p.x);
+      const p=points.get(source),q=points.get(target),dir=sign(q.x-p.x);
       const s=source.o,t=target.o;
       const x=p.x+dir*(s.bar&&!s.child?4:6),u=q.x-dir*(t.bar&&!t.child?6:8);
       const y=(!s.bar||s.child)&&day===s.a?p.y:bands[day-a].mid;
@@ -2623,15 +2625,15 @@ function openShare(){
   const from=$('shareStart'),to=$('shareEnd'),png=$('sharePng'),pdf=$('sharePdf');
   const checks=[...$('shareList').querySelectorAll('input')];
   const button=k=>panel.querySelector('[data-act="'+k+'"]');
-  from.setAttribute('aria-label','开始日期');to.setAttribute('aria-label','结束日期');
+  from.ariaLabel='开始日期';to.ariaLabel='结束日期';
   function controls(){
     for(const key of ['current','custom']){
       const on=custom===(key==='custom'),b=button(key);
-      b.classList.toggle('current',on);b.setAttribute('aria-pressed',on);b.disabled=busy;
+      b.ariaPressed=on;b.disabled=busy;
     }
     from.disabled=to.disabled=busy||!custom;
     for(const el of panel.querySelectorAll('#shareSelect button,#shareList input'))el.disabled=busy;
-    button('matched').setAttribute('aria-pressed',String(!manual));
+    button('matched').ariaPressed=!manual;
     button('back').disabled=busy||!index;
     button('forward').disabled=busy||index>=pages.length-1;
     png.disabled=pdf.disabled=busy||!pages.length;
@@ -2642,9 +2644,8 @@ function openShare(){
   }
   function zoomPaper(on){
     paper.classList.toggle('zoomed',on);
-    canvas.setAttribute('aria-pressed',on);
-    canvas.title=on?'缩小预览':'放大预览';
-    canvas.setAttribute('aria-label',canvas.title);
+    canvas.ariaPressed=on;
+    canvas.ariaLabel=canvas.title=on?'缩小预览':'放大预览';
     paper.scrollTop=paper.scrollLeft=0;
   }
   function preview(){
@@ -2871,34 +2872,28 @@ function importPreview(preview,{projects,items,arrows}){
     '<div id="importProjects" class="minor">'+list+'</div>';
   // 只分页展示，导入使用已校验的完整排期。
   const container=$('importProjects');
+  const pager='<div class="pager">'+action('importPrev','上一页','mini')+'<span aria-live="polite"></span>'+action('importNext','下一页','mini')+'</div>';
   for(const [i,details] of [...container.children].entries()){
-    const group=rows.get(projects[i].id);
+    const group=rows.get(projects[i].id),paged=group.length>size;
     details.ontoggle=()=>{
       while(details.childElementCount>1)details.lastElementChild.remove();
       if(!details.open)return;
+      if(paged)details.insertAdjacentHTML('beforeend',pager);
+      const [prev,count,next]=paged?details.lastElementChild.children:[];
       const content=document.createElement('div');
-      if(group.length<=size){
-        content.innerHTML=group.map(entry).join('')||'暂无安排';
-      }else{
-        const pager=document.createElement('div');
-        pager.className='pager';
-        pager.innerHTML=action('importPrev','上一页','mini')+'<span aria-live="polite"></span>'+action('importNext','下一页','mini');
-        const [prev,count,next]=pager.children;
-        function show(start){
-          const end=Math.min(group.length,start+size);
-          content.innerHTML=group.slice(start,end).map(entry).join('');
-          count.textContent=(start+1)+'–'+end+' / '+group.length;
-          prev.disabled=!start;next.disabled=end===group.length;
-          prev.onclick=()=>show(start-size);
-          next.onclick=()=>show(end);
-          if(content.isConnected){
-            container.scrollTop+=boundsOf(details).top-boundsOf(container).top;
-            if(next.disabled||prev.disabled)(next.disabled?prev:next).focus(noScroll);
-          }
-        }
-        details.append(pager);
-        show(0);
+      function show(start){
+        const end=Math.min(group.length,start+size);
+        content.innerHTML=group.slice(start,end).map(entry).join('')||'暂无安排';
+        if(!paged)return;
+        count.textContent=(start+1)+'–'+end+' / '+group.length;
+        prev.disabled=!start;next.disabled=end===group.length;
+        prev.onclick=()=>show(start-size);
+        next.onclick=()=>show(end);
+        if(!content.isConnected)return;
+        container.scrollTop+=boundsOf(details).top-boundsOf(container).top;
+        if(next.disabled||prev.disabled)(next.disabled?prev:next).focus(noScroll);
       }
+      show(0);
       details.append(content);
     };
   }
@@ -2936,9 +2931,8 @@ function openImport(){
     '<div class="error" id="importError" role="alert"></div><div id="importPreview" class="divide" aria-live="polite" hidden></div>'+
     '<label class="check" id="importFix" hidden><input type="checkbox" id="useDefaultView">使用默认时间视图导入</label>'+
     '<div class="formfoot" id="importActions">'+
-    '<button type="button" id="repairConfirm" data-act="repair" hidden disabled>'+icon('download')+'下载修复副本</button>'+
-    action('cancel','取消')+'<button type="button" class="primary" id="importSave" data-act="chooseSave" hidden>选择保存方式</button>'+
-    '<button type="button" class="primary" id="importApply" data-act="apply" disabled>导入到当前文件</button></div>',
+    action('repair',icon('download')+'下载修复副本','','repairConfirm')+action('cancel','取消')+
+    action('chooseSave','选择保存方式','primary','importSave')+action('apply','','primary','importApply')+'</div>',
     hook($('importPlan')),{act});
   const input=$('importFile'),preview=$('importPreview'),error=$('importError');
   const repair=$('repairConfirm'),apply=$('importApply'),select=$('importSave'),fix=$('useDefaultView');
@@ -3164,10 +3158,10 @@ function filterMenu(){
 function displayFilter(mode){
   filterMode=mode;
   const button=$('clearFilter'),label=mode?filters[mode][0]:'';
-  $('filter').setAttribute('aria-pressed',String(!!mode));
+  $('filter').ariaPressed=!!mode;
   button.hidden=!mode;
   button.querySelector('span').textContent=label;
-  button.setAttribute('aria-label','清除筛选　'+label);
+  button.ariaLabel='清除筛选　'+label;
 }
 function setFilter(mode,redraw=true){
   if(beforeFilter){
@@ -3190,9 +3184,9 @@ function setFilter(mode,redraw=true){
 }
 function showNearest(items){
   if(!items.length||items.some(itemInView))return;
-  const center=start+span/2,distance=o=>Math.abs(clamp(center,o.a,o.b)-center);
+  const center=start+span/2,distance=o=>abs(clamp(center,o.a,o.b)-center);
   const nearest=items.reduce((a,b)=>distance(a)<=distance(b)?a:b);
-  goTo(clamp(Math.floor(center),nearest.a,nearest.b),false);
+  goTo(clamp(floor(center),nearest.a,nearest.b),false);
 }
 function highlight(els,id='',reveal=true){
   clearTimeout(highlightTimer);
@@ -3245,7 +3239,7 @@ function captureSearchView(){
   const range=segments?.count?segments.range(segments.index):null;
   return {...dates(),filterMode,beforeFilter,filterScroll,views:new Map(projectViews),
     scroll:scroller.scrollLeft,viewport:right-left,visible,size:segments?.size,
-    segmentDay:range?Math.floor((range.a+range.b)/2):null};
+    segmentDay:range?floor((range.a+range.b)/2):null};
 }
 function locateSearchResult(o){
   const origin=searchOrigin||captureSearchView();
@@ -3332,7 +3326,7 @@ function openSearch(origin=$('search')){
     // 按累计高度定位第一条可见结果。键盘跳转和拖动滚动条共用同一窗口。
     let low=0,high=hits.length;
     while(low+1<high){
-      const mid=Math.floor((low+high)/2);
+      const mid=floor((low+high)/2);
       if(hits[mid].top<=y)low=mid;else high=mid;
     }
     while(high<hits.length&&hits[high].top<edge)high++;
@@ -3344,9 +3338,9 @@ function openSearch(origin=$('search')){
       list.innerHTML=rows;
     }
     const activeRow=list.children[selected-first];
-    if(activeRow.getAttribute('aria-selected')==='true')return;
+    if(activeRow.ariaSelected==='true')return;
     list.querySelector('[aria-selected=true]')?.setAttribute('aria-selected','false');
-    activeRow.setAttribute('aria-selected','true');
+    activeRow.ariaSelected='true';
     input.setAttribute('aria-activedescendant',activeRow.id);
   }
   function select(i){
@@ -3370,7 +3364,7 @@ function openSearch(origin=$('search')){
       }
     }
     list.replaceChildren();list.style.setProperty('--total',total+'px');list.hidden=!hits.length;list.scrollTop=0;
-    input.setAttribute('aria-expanded',String(!list.hidden));
+    input.ariaExpanded=!list.hidden;
     input.removeAttribute('aria-activedescendant');
     status.textContent=!query?initial:hits.length?'共 '+hits.length+' 条　↑↓ 选择 · Enter 定位':'未找到匹配的项目、任务或节点。';
     renderResults();
@@ -3402,7 +3396,7 @@ function openSearch(origin=$('search')){
   input.focus(noScroll);
 }
 function jump(){
-  showCard(head('跳转到日期')+'<form id="jumpForm" novalidate>'+field('日期',dateInput('target',inView(today)?today:Math.floor(start)))+formFoot(false,'前往')+'</form>',hook($('range')));
+  showCard(head('跳转到日期')+'<form id="jumpForm" novalidate>'+field('日期',dateInput('target',inView(today)?today:floor(start)))+formFoot(false,'前往')+'</form>',hook($('range')));
   $('jumpForm').onsubmit=e=>{
     e.preventDefault();const d=parse($('target').value);
     if(!valid(d))return alertField('请填写有效日期。',$('target'));
@@ -3421,7 +3415,7 @@ function schedulePages(size){
       runs.push(r);
     }
     r.b=Math.max(r.b,o.b);
-    count=r.index+Math.ceil(duration(r)/size);
+    count=r.index+ceil(duration(r)/size);
   }
   return {size,count,range(i){
     const r=runs.findLast(r=>r.index<=i),a=r.a+(i-r.index)*size;
@@ -3431,13 +3425,13 @@ function schedulePages(size){
     if(i<0)return 0;
     const r=runs[i],next=runs[i+1];
     if(next&&next.a-day<day-r.b)return next.index;
-    return r.index+Math.floor((Math.min(day,r.b)-r.a)/size);
+    return r.index+floor((Math.min(day,r.b)-r.a)/size);
   }};
 }
 // 只有安排增删或日期变更才需重算分段。删空当前段时按日期距离选择邻段。
 function refreshSegments({before,after}){
   const old=segments.count&&segments.range(segments.index);
-  const center=old?Math.floor((old.a+old.b)/2):Math.floor(start+span/2);
+  const center=old?floor((old.a+old.b)/2):floor(start+span/2);
   const day=after?(before?.a===after.a&&task(after)?after.b:after.a):center;
   buildSegments(segments.size);
   if(segments.count)showSegment(segments.nearest(day),after);
@@ -3450,8 +3444,8 @@ function showSegment(i,target){
   const {count,range}=segments;
   if(!Number.isInteger(i)||i<0||i>=count)i=segments.index;
   const {a,b}=range(i),days=b-a+1;
-  months=0;span=Math.max(7,days+2*clamp(Math.ceil(days*.04),2,7));
-  start=a-Math.floor((span-days)/2);normalize();
+  months=0;span=Math.max(7,days+2*clamp(ceil(days*.04),2,7));
+  start=a-floor((span-days)/2);normalize();
   Object.assign(segments,{index:i,start,span});
   if(count>1){
     $('segmentPicker').value=i+1;
@@ -3468,7 +3462,7 @@ function fitAll(){
   exitSegments();resetOverview();
   if(!model.items.length){render();notify('还没有排期。添加任务或节点后可适应全部日期。');return}
   // 预留导航条、上下留白和日期边距，尽量保持周刻度可读。
-  const size=clamp(Math.floor((plot.clientHeight-64)/2.75)-14,28,716);
+  const size=clamp(floor((plot.clientHeight-64)/2.75)-14,28,716);
   buildSegments(size);
   showSegment(0);
   if(segments.count===1)exitSegments();
@@ -3503,7 +3497,7 @@ function zoomMenu(){
     action('fit','<b>适应全部排期</b><small>显示所有项目、任务和节点，跨度较长时分段浏览。</small>','choice')+
     '<div class="divide minor">按住 Ctrl 滚动，可围绕鼠标所在日期连续缩放。</div>',hook($('span')),{act:k=>{
     if(k==='fit'){closeCard();fitAll();return}
-    const d=Math.floor(start+span/2),n=Number(k);
+    const d=floor(start+span/2),n=Number(k);
     closeCard();months=n===7||n===14?0:n;
     if(!months)span=n;
     goTo(d);
@@ -3533,7 +3527,7 @@ function pickProject(e){
 }
 function moveProject(d,x){
   if(!d.started){
-    if(Math.abs(x-d.x)<5)return;
+    if(abs(x-d.x)<5)return;
     d.started=true;
     const lanes=plot.querySelectorAll('.lane');
     d.columns=Array.from(heads.children,(h,i)=>[h,lanes[i]]);
@@ -3631,7 +3625,7 @@ function previewMove(d,x,y,scrolled=false){
   const {a,b}=d.source;
   let first=firstDay(),last=lastDay();
   if(!task(d.source)){if(!inView(first))first++;if(!inView(last))last--}
-  const delta=clamp(Math.round(start-d.view.start+offset-d.grab),
+  const delta=clamp(round(start-d.view.start+offset-d.grab),
     first-(d.edge==='a'?a:b),last-(d.edge==='b'?b:a));
   if(d.at!==delta||scrolled){
     d.preview=transformItem(d.source,delta,d.edge);d.at=delta;
@@ -3657,7 +3651,7 @@ function move(e){
     if(Math.hypot(e.clientX-d.x,e.clientY-d.y)>=4)d.started=true;
     return;
   }
-  if(!d.started&&Math.abs(e.clientY-d.y)<4)return;
+  if(!d.started&&abs(e.clientY-d.y)<4)return;
   d.started=true;plot.classList.add('dragging');
   if(d.id){
     previewMove(d,e.clientX,e.clientY);
@@ -3675,23 +3669,22 @@ function move(e){
 function resetDrag(restore=true){
   const d=drag;drag=null;
   if(!d)return;
+  if(d.scrollFrame)cancelAnimationFrame(d.scrollFrame);
   const target=d.projectTitle||plot;
   if(target.hasPointerCapture(d.pointer))target.releasePointerCapture(d.pointer);
   if(d.projectTitle){
     if(!d.started)return;
-    cancelAnimationFrame(d.scrollFrame);
     board.classList.remove('sorting');
     d.columns.flat().forEach(el=>{el.classList.remove('moving');el.style.transform=''});
     swallow=true;
     return;
   }
   plot.classList.remove('dragging');plot.querySelector('.tmp')?.remove();floater.hidden=true;
-  cancelAnimationFrame(d.scrollFrame);
   if(restore&&d.preview){({start,span,months}=d.view);render(null,d.p)}
 }
 function release(e){
   const d=drag;if(!d||e.pointerId!==d.pointer)return;
-  move(e);resetDrag(false);
+  move(e);resetDrag(!d.preview?.amount);
   if(d.projectTitle){reorderProject(d.from,d.to);return}
   if(d.addNode){
     if(!d.started)create(d.p,d.from,null,d.place,d.id);
@@ -3699,7 +3692,7 @@ function release(e){
   }
   if(d.preview){
     const dateMove=start===d.view.start?null:{before:d.view,after:dates()};
-    if(!d.preview.amount){({start,span,months}=d.view);render(null,d.p);return}
+    if(!d.preview.amount)return;
     const items=model.items.map(o=>d.preview.changes.get(o.id)||o);
     commit({...model,items},null,{dateMove,target:d.id});
     if(!matchesFilter(d.preview.o))notify('已改期。清除当前筛选后可查看这项安排。');
@@ -3881,7 +3874,7 @@ $('new').onclick=()=>{
   const left=boundsOf(ruler).right;
   const firstVisible=layout.find(({folded},i)=>!folded&&boundsOf(heads.children[i]).right>left+40);
   const id=focusId&&expanded(focusId)?focusId:(firstVisible||layout.find(c=>!c.folded)).p.id;
-  create(id,inView(today)?today:Math.floor(start+span/2),null,hook($('new')));
+  create(id,inView(today)?today:floor(start+span/2),null,hook($('new')));
 };
 $('undo').onclick=undo;$('less').onclick=()=>zoom(1.3);$('more').onclick=()=>zoom(1/1.3);$('span').onclick=zoomMenu;
 $('storage').onclick=storagePanel;$('download').onclick=()=>files.copy(exported());$('help').onclick=help;
@@ -3893,7 +3886,7 @@ scroller.addEventListener('wheel',e=>{
   if(e.ctrlKey||e.metaKey){
     e.preventDefault();zoom(Math.exp(clamp(dy*.0024,-.55,.55)),(e.clientY-boundsOf(plot).top-12)/(viewH-24));return;
   }
-  if(e.shiftKey||Math.abs(e.deltaX)>Math.abs(e.deltaY))return;
+  if(e.shiftKey||abs(e.deltaX)>abs(e.deltaY))return;
   if(!dy)return;
   e.preventDefault();start+=dy/step*.55;months=0;normalize();drawSoon();
 },{passive:false});
