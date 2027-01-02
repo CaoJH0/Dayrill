@@ -8,6 +8,9 @@ const raw = html.match(/<script id="plan-data" type="application\/json">(.*?)<\/
 const data = JSON.parse(raw);
 data.plan=makePlan(50,5000);
 const {items}=data.plan;
+// 额外字段不能改变项目与任务的搜索类型和标题。
+Object.assign(data.plan.projects[0],{p:'extra',note:42});
+items[0].name=123;
 const expected=items.filter(o=>!o.parent).sort((a,b)=>a.a-b.a);
 for(let i=0;i<expected.length;i+=3)expected[i].note='备注中也有任务名称';
 const lastNode=items.at(-1);

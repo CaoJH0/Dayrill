@@ -124,7 +124,12 @@ async function changes(p,show){
   await p.click(project+' .config');await act(p,'delete');await act(p,'confirm');
   assert.equal(await count(p),0);await undo(p);assert.deepEqual(await snapshot(p),plan);
   await p.click(project+' .config');await act(p,'fold');assert.equal(await count(p),0);
+  const stroke=()=>p.locator('.tag .title').first().evaluate(el=>getComputedStyle(el).webkitTextStrokeWidth);
+  assert.ok(await p.isHidden('.arrow-key'));
+  assert.equal(await stroke(),'0px');
   await p.click('#restoreProjects');assert.equal(await count(p),2);
+  assert.ok(await p.isVisible('.arrow-key'));
+  assert.equal(await stroke(),'4px');
   await p.click(project+' .config');await p.fill('#projectTitle','新灯光组');await submit(p);
   await p.press(project+' .name','Alt+ArrowLeft');
   assert.match(await p.getAttribute('.arrow .tip','d'),/l8 /);

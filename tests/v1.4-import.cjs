@@ -37,6 +37,7 @@ const invalid = [
   [block(file).replace('{',''),/解析/],[block({...file,format:'VerticalGantt/3'}),/格式/],
   [block({...file,format:'VerticalGantt/1',plan:{}}),/v1\.x.*原版 HTML/],
   [block({...file,id:'  '}),/标识/],[block({...file,version:-1}),/版本号/],
+  [block({...file,version:Number.MAX_SAFE_INTEGER+1}),/版本号/],
   [block({...file,savedAt:'invalid'}),/保存时间/],
   invalidPlan(q=>q.projects=[],/项目/),invalidPlan(q=>q.items=null,/安排/),
   invalidPlan(q=>q.projects[1].id='p1',/第 2 个项目/),

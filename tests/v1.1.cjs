@@ -200,6 +200,7 @@ async function test(channel) {
     await esc();
     await checkPendingWrite(ctx);
     await checkReadback(ctx);
+    await checkReadback(ctx,true);
     await checkFirstOpen(ctx);
     await checkTemplateImport(ctx);
     await checkSavedCopy(ctx);
@@ -585,9 +586,10 @@ async function checkPendingWrite(ctx) {
 }
 
 // close 已提交，随后回读失败。记录真实写入次数，避免只靠界面提示判断重试成功。
-async function checkReadback(ctx) {
+async function checkReadback(ctx,limit=false) {
   const page = await ctx.newPage();
   const data = JSON.parse(raw);
+  if(limit)data.version=Number.MAX_SAFE_INTEGER-1;
   Object.assign(data.plan,{items:sampleItems,view:{start,span:30,months:0}});
   const initialData = JSON.stringify(data);
   await page.addInitScript(({source,initialData})=>{
@@ -627,7 +629,7 @@ async function checkReadback(ctx) {
     await page.fill('.editname',name);
     await page.press('.editname','Enter');
   }
-  for(const mode of ['same','edit','undo','external']){
+  for(const mode of limit?['limit']:['same','edit','undo','external']){
     await page.goto(pathToFileURL(entry).href);
     await page.click('#saveOriginal');
     await page.waitForFunction(()=>document.getElementById('storage').textContent==='已保存');
@@ -637,6 +639,23 @@ async function checkReadback(ctx) {
     assert.equal(await guarded(page),true);
     const initial=await page.evaluate(()=>window.disk);
     assert.equal(JSON.parse(record(initial)).plan.projects[0].name,'写入 A');
+    if(limit){
+      assert.equal(JSON.parse(record(initial)).version,Number.MAX_SAFE_INTEGER);
+      await retry();
+      assert.equal(await status(),'已保存');
+      await rename('保留在副本');
+      await page.waitForSelector('#storage:enabled');
+      assert.match(await page.getAttribute('#storage','title'),/版本号.*副本/);
+      assert.equal(await page.evaluate(()=>window.writes),1);
+      assert.equal(await page.evaluate(()=>window.disk),initial);
+      assert.ok(await guarded(page));
+      const [file]=await Promise.all([page.waitForEvent('download'),page.click('#download')]);
+      const copy=JSON.parse(record(fs.readFileSync(await file.path(),'utf8')));
+      await file.delete();
+      assert.equal(copy.version,0);
+      assert.equal(copy.plan.projects[0].name,'保留在副本');
+      continue;
+    }
     if(mode==='edit')await rename('写入 B');
     if(mode==='undo')await page.keyboard.press('Control+z');
     if(mode==='external'){
